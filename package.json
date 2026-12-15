@@ -1,0 +1,40 @@
+{
+  "name": "madina",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Madina — jeu 3D en monde ouvert pour apprendre l'arabe (MSA) et la darija algérienne en situation réelle.",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n web,api -c cyan,magenta \"vite\" \"tsx watch server/index.ts\"",
+    "dev:web": "vite",
+    "dev:server": "tsx watch server/index.ts",
+    "build": "tsc --noEmit && vite build",
+    "preview": "concurrently -k \"vite preview\" \"tsx server/index.ts\"",
+    "start:server": "tsx server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test:content": "tsx scripts/validate-content.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource/cairo": "^5.3.1",
+    "@fontsource/noto-naskh-arabic": "^5.3.1",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}

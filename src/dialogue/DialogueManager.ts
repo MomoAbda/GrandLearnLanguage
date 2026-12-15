@@ -1,0 +1,429 @@
+/**
+ * Chef d'orchestre des conversations :
+ * parole du joueur (micro ou clavier) → analyse d'intention → cerveau (LLM via
+ * backend, sinon scripté) → validation des actions → application (argent, objets,
+ * trajets, amitié, vocabulaire) → événements de quête → voix du PNJ synchronisée
+ * (lunettes, gestes) → sous-titres et retours pédagogiques.
+ * Gère aussi les interpellations de passants anonymes.
+ */
+import * as THREE from 'three';
+import type { NpcReply, Triple, Intent, Emotion } from '../data/schemas';
+import type { Npc } from '../entities/Npc';
+import { parse } from './IntentMatcher';
+import { ScriptedBrain, lineReply, type Session } from './ScriptedBrain';
+import { validateReply } from './ResponseValidator';
+import { llm } from '../ai/LlmClient';
+import type { NpcRequest } from '../ai/PromptBuilder';
+import { getPack } from '../language/registry';
+import { getState, setState, formatClock } from '../state/store';
+import { addItem, addMoney, addXp, addSkill, adjustFriendship, learnWord, registerCombo, wordsInText } from '../state/progression';
+import { bus } from '../core/EventBus';
+import { quests } from '../quests/QuestEngine';
+import { stt } from '../speech/Stt';
+import { tts } from '../speech/Tts';
+import { scorePronunciation, type WordScore } from '../speech/Pronunciation';
+import { skeleton, similarity, fill, pick, normalize } from '../language/util';
+import type { Input } from '../core/Input';
+
+export interface DialogueView {
+  open(info: { name: string; nameAr: string; role: string; ambient?: boolean }): void;
+  close(): void;
+  npcLine(line: Triple, opts: { emotion: Emotion; words: string[] }): void;
+  playerLine(text: string, words?: WordScore[]): void;
+  feedback(fb: { score: number | null; errors: string[]; correction: string; word: Triple | null; understood: boolean }): void;
+  suggestions(list: Triple[]): void;
+  hint(line: Triple): void;
+  thinking(on: boolean): void;
+  setRecording(on: boolean): void;
+  partial(text: string): void;
+  focusKeyboard(message?: string): void;
+}
+
+export interface DialogueHooks {
+  onOpen(npc: Npc | null, at: THREE.Vector3): void;
+  onClose(): void;
+  onRide(target: string): void;
+  onRedirect(locationId: string): void;
+}
+
+interface Ambient { index: number; tries: number; pos: THREE.Vector3 }
+
+export class DialogueManager {
+  npc: Npc | null = null;
+  session: Session | null = null;
+  ambient: Ambient | null = null;
+  private brain = new ScriptedBrain();
+  private busy = false;
+  private recording = false;
+  private model: Triple | null = null;
+  private usedHelp = false;
+  private queue: Triple[] = [];
+  private pendingRide: string | null = null;
+  private endAfter = false;
+  private log: { who: 'npc' | 'player'; ar: string; tr?: string; fr?: string }[] = [];
+
+  constructor(private view: DialogueView, private hooks: DialogueHooks) {
+    bus.on('quest:line', ({ npcId, key }) => {
+      const line = getPack().quests[key];
+      if (!line) return;
+      if (this.npc && (npcId === null || npcId === this.npc.id)) this.queue.push(line);
+      else bus.emit('notify', { text: line.ar, kind: 'quest', sub: line.fr });
+    });
+  }
+
+  get isOpen(): boolean { return !!this.npc || !!this.ambient; }
+
+  // ------------------------------------------------------------------ ouverture / fermeture
+
+  open(npc: Npc, playerPos: THREE.Vector3): void {
+    if (this.isOpen) return;
+    const s = getState();
+    this.npc = npc;
+    this.usedHelp = false;
+    this.model = null;
+    this.queue = [];
+    this.log = [];
+    this.endAfter = false;
+    this.session = {
+      npc: npc.sheet, turns: 0, failures: 0, offer: null, lastItem: null, haggled: {}, lastReply: null, history: [],
+      firstMeeting: !(npc.id in s.friendship),
+    };
+    if (this.session.firstMeeting) adjustFriendship(npc.id, 1);
+    setState((st) => ({ stats: { ...st.stats, conversations: st.stats.conversations + 1 } }));
+    npc.beginTalk(playerPos);
+    this.hooks.onOpen(npc, npc.worldPosition());
+    const pack = getPack();
+    this.view.open({ name: npc.sheet.name, nameAr: npc.sheet.nameAr, role: pack.roleLabels[npc.sheet.domain.topics[0]]?.fr ?? npc.sheet.roleFr });
+    bus.emit('dialogue:open', { npcId: npc.id, initiatedByNpc: false });
+    bus.emit('sfx', { name: 'open' });
+
+    // le PNJ prend l'initiative : quête en attente, première rencontre, ou simple accueil
+    const key = quests.openingLine(npc.id);
+    const opening = key ? pack.quests[key] : this.session.firstMeeting ? pick(pack.npcs[npc.id]?.greet) : null;
+    if (opening) void this.npcSpeaks(lineReply(fill(opening, { name: s.profile.name }), 'happy'));
+    this.refreshSuggestions();
+  }
+
+  /** Interpellation par un passant anonyme. */
+  openAmbient(index: number, at: THREE.Vector3): void {
+    if (this.isOpen) return;
+    const pack = getPack();
+    const a = pack.ambient[index];
+    if (!a) return;
+    this.ambient = { index, tries: 0, pos: at.clone() };
+    this.usedHelp = false;
+    this.model = null;
+    this.hooks.onOpen(null, at);
+    this.view.open({ name: 'Un passant', nameAr: 'واحد من الحومة', role: 'Passant', ambient: true });
+    this.view.npcLine(a.prompt, { emotion: 'neutral', words: wordsInText(a.prompt.ar) });
+    this.view.suggestions((pack.help[a.expect] ?? []).slice(0, 2).map((l) => fill(l, { name: getState().profile.name, place: pack.locations.post, item: '' })));
+    void tts.speak(a.prompt.ar, {});
+  }
+
+  close(): void {
+    if (!this.isOpen) return;
+    tts.stop();
+    if (this.recording) { stt.cancel(); this.recording = false; this.view.setRecording(false); }
+    const npc = this.npc;
+    if (npc) {
+      npc.endTalk();
+      // journal des conversations (50 dernières)
+      if (this.log.length) setState((s) => ({ dialogueLog: [{ npcId: npc.id, t: s.clock, lines: this.log.slice(-30) }, ...s.dialogueLog].slice(0, 50) }));
+      bus.emit('dialogue:close', { npcId: npc.id });
+    }
+    this.npc = null;
+    this.session = null;
+    this.ambient = null;
+    this.view.close();
+    this.hooks.onClose();
+    bus.emit('sfx', { name: 'close' });
+    if (this.pendingRide) { const t = this.pendingRide; this.pendingRide = null; this.hooks.onRide(t); }
+  }
+
+  // ------------------------------------------------------------------ entrées du joueur
+
+  /** Appelé chaque frame : push-to-talk (Espace / V / bouton manette). */
+  update(input: Input): void {
+    if (!this.isOpen) return;
+    if (input.wasPressed('talk')) void this.micDown();
+    if (input.wasReleased('talk')) void this.micUp();
+    if (input.wasPressed('pause')) this.close();
+    if (input.wasPressed('help')) this.help();
+    if (this.recording) this.view.partial(stt.partial);
+  }
+
+  async micDown(): Promise<void> {
+    if (this.recording || this.busy) return;
+    tts.stop();
+    this.recording = true;
+    this.view.setRecording(true);
+    bus.emit('sfx', { name: 'mic_on' });
+    bus.emit('speech:start', {});
+    const ok = await stt.start();
+    if (!ok && this.recording) {
+      this.recording = false;
+      this.view.setRecording(false);
+      this.view.focusKeyboard('Micro ou reconnaissance vocale indisponible : écris ta réponse (arabe ou arabizi).');
+    }
+  }
+
+  async micUp(): Promise<void> {
+    if (!this.recording) return;
+    this.recording = false;
+    this.view.setRecording(false);
+    bus.emit('sfx', { name: 'mic_off' });
+    bus.emit('speech:end', {});
+    this.view.thinking(true);
+    const r = await stt.stop();
+    this.view.thinking(false);
+    if (!r.text) {
+      this.view.focusKeyboard('Je n\'ai rien entendu… Réessaie (maintiens Espace) ou tape ta réponse.');
+      return;
+    }
+    await this.playerSays(r.text, { typed: false, confidence: r.confidence });
+  }
+
+  /** Le joueur choisit une suggestion : elle devient la phrase modèle à prononcer. */
+  chooseModel(line: Triple | null): void { this.model = line; }
+
+  /** Aide : phrase modèle de l'étape en cours + suggestions (moins d'XP). */
+  help(): void {
+    if (!this.isOpen) return;
+    this.usedHelp = true;
+    setState((s) => ({ stats: { ...s.stats, helpUsed: s.stats.helpUsed + 1 } }));
+    if (this.ambient) {
+      const a = getPack().ambient[this.ambient.index];
+      const l = pick(getPack().help[a.expect]);
+      if (l) { this.model = l; this.view.hint(l); }
+      return;
+    }
+    const ctx = this.brainCtx();
+    const k = ctx.step ? quests.helpLine(ctx.step.questId, ctx.step.step.id) : null;
+    const line = k ? getPack().quests[k] : this.brain.hint(ctx);
+    this.model = line;
+    this.view.hint(line);
+    this.view.suggestions(this.brain.suggestions(ctx));
+  }
+
+  /** Répéter (éventuellement lentement) la dernière réplique du PNJ. */
+  repeat(slow: boolean): void {
+    const last = this.session?.lastReply;
+    const text = last?.npc_reply_target ?? (this.ambient ? getPack().ambient[this.ambient.index].prompt.ar : null);
+    if (!text) return;
+    if (this.npc) void this.voice(text, slow ? 0.7 : 1);
+    else void tts.speak(text, { rate: slow ? 0.7 : 1 });
+    addSkill('listening', 0.5);
+  }
+
+  async playerSays(text: string, meta: { typed: boolean; confidence?: number }): Promise<void> {
+    if (this.busy || !text.trim()) return;
+    if (this.ambient) { this.ambientAnswer(text, meta.typed); return; }
+    if (!this.npc || !this.session) return;
+    this.busy = true;
+    const pack = getPack();
+    const s = getState();
+    const session = this.session;
+    const npc = this.npc;
+    try {
+      // prononciation (si oral) : on compare à la phrase modèle ou à la suggestion la plus proche
+      let pron: ReturnType<typeof scorePronunciation> | null = null;
+      if (!meta.typed) {
+        const candidates = [this.model, ...this.brain.suggestions(this.brainCtx())].filter((x): x is Triple => !!x);
+        const heardSk = skeleton(text);
+        const best = candidates.map((c) => ({ c, sim: Math.max(similarity(skeleton(c.ar), heardSk), similarity(skeleton(c.tr), heardSk)) })).sort((a, b) => b.sim - a.sim)[0];
+        if (best && (best.sim > 0.35 || best.c === this.model)) pron = scorePronunciation(best.c, text, meta.confidence ?? 0.8);
+      }
+      this.view.playerLine(text, pron?.words);
+      this.log.push({ who: 'player', ar: text });
+      session.history.push({ who: 'player', text });
+
+      const parsed = parse(text, pack, { playerName: s.profile.name });
+      const step = quests.stepsForNpc(npc.id)[0] ?? null;
+      const ctx = { pack, session, playerName: s.profile.name, step };
+      const scripted = this.brain.reply(parsed, ctx);
+      let reply: NpcReply = scripted;
+
+      if (s.settings.useLlm && llm.status.llm) {
+        this.view.thinking(true);
+        const req: NpcRequest = {
+          npcId: npc.id, lang: pack.id, playerText: text, sttConfidence: meta.confidence, typed: meta.typed,
+          history: session.history.slice(-12, -1),
+          context: {
+            playerName: s.profile.name || 'Joueur', cefr: s.cefr, helpLevel: s.settings.helpLevel, money: s.money, clock: formatClock(),
+            firstMeeting: session.firstMeeting, failures: session.failures,
+            questStep: step ? { questId: step.questId, objectiveFr: step.step.objectiveFr, practice: step.step.practice } : null,
+            offer: session.offer, haggled: session.haggled,
+            scriptedHint: { ar: scripted.npc_reply_target, tr: scripted.npc_reply_translit, fr: scripted.npc_reply_fr },
+          },
+        };
+        const r = await llm.reply(req);
+        this.view.thinking(false);
+        if (r) {
+          // le moteur garde l'intention détectée hors-ligne si le LLM n'en trouve pas
+          reply = { ...r, detected_intent: r.detected_intent === 'unknown' && scripted.player_understood ? scripted.detected_intent : r.detected_intent };
+          if (r.game_actions.some((a) => a.type === 'charge')) session.offer = null;
+          if (!r.suggested_replies.length) reply.suggested_replies = scripted.suggested_replies;
+          session.lastReply = reply;
+        }
+      }
+      reply = validateReply(reply, npc.sheet, session.haggled);
+      session.turns++;
+      session.firstMeeting = false;
+
+      // ---- application des actions
+      const noHelp = !this.usedHelp && !meta.typed;
+      for (const a of reply.game_actions) {
+        switch (a.type) {
+          case 'give_item': if (a.item) addItem(a.item, a.qty ?? 1); break;
+          case 'charge':
+            if (a.amount) addMoney(-a.amount);
+            if (a.item && a.item !== 'taxi_ride' && a.item !== 'bus_ticket') bus.emit('item:bought', { npcId: npc.id, item: a.item, qty: a.qty ?? 1, price: a.amount ?? 0, noHelp });
+            break;
+          case 'ride': if (a.target) { this.pendingRide = a.target; this.endAfter = true; } break;
+          case 'redirect_to': if (a.target) this.hooks.onRedirect(a.target); break;
+          case 'friendship': adjustFriendship(npc.id, a.amount ?? 1); break;
+          case 'teach_word': if (a.target && !(a.target in getState().vocab)) learnWord(a.target, true); break;
+          case 'set_flag':
+            if (a.target?.startsWith('haggled:')) {
+              const [, item, p] = a.target.split(':');
+              session.haggled[item] = parseInt(p, 10);
+              bus.emit('haggle:success', { npcId: npc.id });
+              addXp(10, 'Marchandage réussi');
+            }
+            break;
+          case 'end_conversation': this.endAfter = true; break;
+          default: break;
+        }
+      }
+      // ---- événements de progression (le moteur décide)
+      const intent: Intent = reply.player_understood ? reply.detected_intent : 'unknown';
+      bus.emit('dialogue:intent', { npcId: npc.id, intent, playerText: text, usedHelp: this.usedHelp });
+      if (reply.player_understood && quests.pendingDelivery(npc.id)) quests.deliver(npc.id);
+
+      // ---- récompenses pédagogiques
+      if (reply.player_understood) {
+        const base = meta.typed ? 2 : this.usedHelp ? 3 : 6;
+        const pronBonus = pron ? Math.round(pron.score * 6) : 0;
+        addXp(base + pronBonus, meta.typed ? 'Réponse écrite' : 'Réponse orale');
+        addSkill(meta.typed ? 'vocabulary' : 'speaking', meta.typed ? 0.5 : 1);
+        if (pron) addSkill('pronunciation', pron.score);
+        const perfect = !meta.typed && !this.usedHelp && (pron ? pron.score > 0.7 : (meta.confidence ?? 0) > 0.6);
+        registerCombo(perfect);
+        if (perfect) setState((st) => ({ stats: { ...st.stats, perfectReplies: st.stats.perfectReplies + 1, wordsSpoken: st.stats.wordsSpoken + text.split(/\s+/).length } }));
+        for (const w of wordsInText(text)) learnWord(w, true, true);
+        bus.emit('sfx', { name: 'success' });
+      } else {
+        registerCombo(false);
+        bus.emit('sfx', { name: 'fail' });
+      }
+      const word = reply.language_feedback.word_to_remember;
+      const wordEntry = word ? pack.vocab.find((v) => v.id === word || v.ar === word) : undefined;
+      this.view.feedback({
+        score: pron ? pron.score : null,
+        errors: reply.language_feedback.errors,
+        correction: reply.language_feedback.correction,
+        word: wordEntry ? { ar: wordEntry.ar, tr: wordEntry.tr, fr: wordEntry.fr } : null,
+        understood: reply.player_understood,
+      });
+      this.model = null;
+      this.usedHelp = false;
+
+      await this.npcSpeaks(reply);
+      // répliques de quête déclenchées par cette réponse
+      while (this.queue.length && this.npc) {
+        const l = this.queue.shift()!;
+        await this.npcSpeaks(lineReply(fill(l, { name: getState().profile.name }), 'happy'));
+      }
+      this.refreshSuggestions(reply.suggested_replies);
+      if (this.endAfter) setTimeout(() => this.close(), 900);
+    } finally {
+      this.busy = false;
+      this.view.thinking(false);
+    }
+  }
+
+  // ------------------------------------------------------------------ voix et gestes du PNJ
+
+  private async npcSpeaks(reply: NpcReply): Promise<void> {
+    const npc = this.npc;
+    if (!npc) return;
+    const line: Triple = { ar: reply.npc_reply_target, tr: reply.npc_reply_translit, fr: reply.npc_reply_fr };
+    this.log.push({ who: 'npc', ...line });
+    this.session?.history.push({ who: 'npc', text: line.ar });
+    npc.character.setEmotion(reply.emotion);
+    this.gesture(reply);
+    this.view.npcLine(line, { emotion: reply.emotion, words: wordsInText(line.ar) });
+    await this.voice(line.ar, 1);
+  }
+
+  private async voice(text: string, rate: number): Promise<void> {
+    const npc = this.npc;
+    if (!npc) return;
+    npc.setSpeaking(true);
+    await tts.speak(text, { npc: npc.sheet, rate, onAmp: (a) => { npc.character.voiceAmp = a; } });
+    if (this.npc === npc) npc.setSpeaking(false);
+  }
+
+  private gesture(reply: NpcReply): void {
+    const c = this.npc?.character;
+    if (!c || c.anim === 'sit' || c.anim === 'dominoes') return;
+    const i = reply.detected_intent;
+    if (reply.game_actions.some((a) => a.type === 'give_item')) c.playOnce('point');
+    else if (reply.game_actions.some((a) => a.type === 'redirect_to')) c.playOnce('point');
+    else if (!reply.player_understood) c.playOnce('shrug');
+    else if (i === 'greet' || i === 'goodbye') c.playOnce('wave');
+    else if (i === 'yes' || i === 'thanks' || i === 'introduce_self') c.playOnce('nod');
+    else if (i === 'no' || reply.emotion === 'annoyed') c.playOnce('shake');
+    else if (reply.emotion === 'laugh') c.play('laugh', 0.2);
+  }
+
+  // ------------------------------------------------------------------ passants
+
+  private ambientAnswer(text: string, typed: boolean): void {
+    const amb = this.ambient!;
+    const pack = getPack();
+    const a = pack.ambient[amb.index];
+    const parsed = parse(text, pack, { playerName: getState().profile.name });
+    this.view.playerLine(text);
+    const ok = parsed.intents.includes(a.expect) || (a.expect === 'ask_time' && parsed.numbers.length > 0) || (a.expect === 'ask_direction' && (parsed.location !== null || parsed.primary === 'ask_direction'));
+    if (ok || amb.tries >= 1) {
+      const line = ok ? a.reply : pick(pack.generic.thanksReply)!;
+      this.view.npcLine(line, { emotion: ok ? 'happy' : 'neutral', words: wordsInText(line.ar) });
+      void tts.speak(line.ar, {});
+      if (ok) { addXp(typed ? 4 : 10, 'Réponse à un passant'); registerCombo(!typed); bus.emit('sfx', { name: 'success' }); addSkill('listening', 1); }
+      setTimeout(() => this.close(), 2600);
+      return;
+    }
+    amb.tries++;
+    const hint = pick(pack.help[a.expect]);
+    const simp = pick(pack.generic.simplify);
+    if (hint && simp) {
+      const l = fill(simp, { hint: hint.ar });
+      this.view.npcLine(l, { emotion: 'thinking', words: [] });
+      this.view.hint(hint);
+      void tts.speak(l.ar, { rate: 0.85 });
+    }
+  }
+
+  // ------------------------------------------------------------------ utilitaires
+
+  private brainCtx() {
+    const pack = getPack();
+    return { pack, session: this.session!, playerName: getState().profile.name, step: this.npc ? quests.stepsForNpc(this.npc.id)[0] ?? null : null };
+  }
+
+  private refreshSuggestions(list?: Triple[]): void {
+    if (!this.session) return;
+    const help = getState().settings.helpLevel;
+    if (help === 'immersion') { this.view.suggestions([]); return; }
+    const l = list && list.length ? list : this.brain.suggestions(this.brainCtx());
+    this.view.suggestions(help === 'partial' ? l.slice(0, 1) : l);
+  }
+
+  /** Utilisé par l'UI : le mot est-il connu (motif ou glossaire) ? */
+  isKnownWord(w: string): boolean {
+    const pack = getPack();
+    const n = normalize(w).trim();
+    return pack.vocab.some((v) => normalize(v.ar).trim() === n || normalize(v.tr).trim() === n);
+  }
+}
