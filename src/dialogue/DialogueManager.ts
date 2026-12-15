@@ -54,6 +54,10 @@ export class DialogueManager {
   ambient: Ambient | null = null;
   private brain = new ScriptedBrain();
   private busy = false;
+  /** Phrase dite/écrite pendant que le PNJ parlait encore : traitée dès qu'il a fini (jamais perdue). */
+  private pending: { text: string; meta: { typed: boolean; confidence?: number } } | null = null;
+  /** Le joueur a coupé la parole : les répliques restantes s'affichent sans être lues. */
+  private skipVoice = false;
   private recording = false;
   private model: Triple | null = null;
   private usedHelp = false;
@@ -122,6 +126,8 @@ export class DialogueManager {
 
   close(): void {
     if (!this.isOpen) return;
+    this.pending = null;
+    this.skipVoice = false;
     tts.stop();
     if (this.recording) { stt.cancel(); this.recording = false; this.view.setRecording(false); }
     const npc = this.npc;
@@ -153,7 +159,9 @@ export class DialogueManager {
   }
 
   async micDown(): Promise<void> {
-    if (this.recording || this.busy) return;
+    if (this.recording) return;
+    // parler pendant que le PNJ parle : on lui coupe la parole (la phrase sera traitée ensuite)
+    if (this.busy) { this.skipVoice = true; tts.stop(); }
     tts.stop();
     this.recording = true;
     this.view.setRecording(true);
@@ -216,7 +224,14 @@ export class DialogueManager {
   }
 
   async playerSays(text: string, meta: { typed: boolean; confidence?: number }): Promise<void> {
-    if (this.busy || !text.trim()) return;
+    if (!text.trim()) return;
+    if (this.busy) {
+      this.pending = { text, meta };
+      this.skipVoice = true;
+      tts.stop();
+      return;
+    }
+    this.skipVoice = false;
     if (this.ambient) { this.ambientAnswer(text, meta.typed); return; }
     if (!this.npc || !this.session) return;
     this.busy = true;
@@ -339,6 +354,9 @@ export class DialogueManager {
     } finally {
       this.busy = false;
       this.view.thinking(false);
+      const next = this.pending;
+      this.pending = null;
+      if (next && this.isOpen) void this.playerSays(next.text, next.meta);
     }
   }
 
@@ -358,7 +376,7 @@ export class DialogueManager {
 
   private async voice(text: string, rate: number): Promise<void> {
     const npc = this.npc;
-    if (!npc) return;
+    if (!npc || this.skipVoice) return;
     npc.setSpeaking(true);
     await tts.speak(text, { npc: npc.sheet, rate, onAmp: (a) => { npc.character.voiceAmp = a; } });
     if (this.npc === npc) npc.setSpeaking(false);

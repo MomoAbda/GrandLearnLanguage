@@ -29,7 +29,9 @@ export class Input {
     window.addEventListener('keyup', (e) => this.onKey(e, false));
     window.addEventListener('blur', () => this.down.clear());
     canvas.addEventListener('mousemove', (e) => {
-      if (this.pointerLocked) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; }
+      // souris capturée (clic dans le jeu) OU, en secours, glisser avec un bouton enfoncé
+      // (navigateurs/iframes qui refusent le pointer lock)
+      if (this.pointerLocked || e.buttons & 3) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; }
     });
     canvas.addEventListener('mousedown', (e) => {
       if (e.button === 2) { this.mouseDX += 0; }
