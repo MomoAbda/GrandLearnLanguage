@@ -4,7 +4,7 @@ Un jeu 3D en monde ouvert, dans le navigateur, pour apprendre **l'arabe littéra
 
 Règle artistique absolue : **personne n'a de visage**. Humains, enfants, chats, chiens, pigeons et l'âne ont une tête lisse ; leur seul trait est une paire de **lunettes** (rondes, aviateur, papillon, sport, cœur…). Leurs émotions passent par le corps, la voix, une bulle-symbole et la **teinte des verres** (qui pulse au rythme de la voix).
 
-Tout est original : ville, personnages, noms, lieux, musique (générée en temps réel) et sons.
+Tout est original : ville, personnages, noms, lieux et sons. Aucune musique : uniquement l'ambiance de la ville, les voix et les effets.
 
 ---
 
@@ -122,7 +122,7 @@ Sortie structurée exigée du modèle : `npc_reply_target`, `npc_reply_translit`
 - **Ombres : une seule lumière directionnelle dont la caméra d'ombre suit le joueur avec accrochage au texel**, au lieu de CSM : la ville est dense mais vue de près en 3e personne ; une cascade unique bien cadrée donne des ombres nettes autour du joueur pour une fraction du coût (une passe d'ombre au lieu de 3), sans les coutures entre cascades. Taille de la carte d'ombre selon la qualité (1024 → 4096).
 - **Ville procédurale par lots fusionnés** (une géométrie par matériau et par bloc = un « chunk »), `InstancedMesh` pour les props (palmiers, lampadaires, bancs…), visibilité par chunk selon la distance, intérieurs placés hors carte et affichés seuls. Fenêtres éclairées la nuit par un uniforme partagé dans le shader des façades.
 - **Personnages procéduraux** (squelette d'`Object3D`, clips d'animation partagés par tous via `AnimationMixer` et fondus enchaînés) : variété infinie sans assets, et la règle « sans visage » est garantie par construction.
-- **WebAudio natif au lieu de Howler** : il faut des analyseurs (amplitude de la voix → lunettes et gestes, forme d'onde du micro), du son spatialisé, du ducking et de la synthèse procédurale (musique, effets) — Howler n'apporte rien ici et masquerait ces nœuds.
+- **WebAudio natif au lieu de Howler** : il faut des analyseurs (amplitude de la voix → lunettes et gestes, forme d'onde du micro), du son spatialisé, du ducking et de la synthèse procédurale (effets, ambiance) — Howler n'apporte rien ici et masquerait ces nœuds.
 - **MSA** : les PNJ s'adressent au joueur au **masculin générique** (choix pédagogique standard des manuels A1) ; la darija utilise les formes de la rue.
 - **Qualité** : préréglages Bas / Moyen / Ultra + détection automatique du GPU, puis **adaptation dynamique** (descente d'un cran si < 42 FPS de façon durable). Post-traitement fusionné en une passe (bloom, étalonnage chaud, vignette, SMAA ; profondeur de champ sur le PNJ en dialogue en Ultra).
 

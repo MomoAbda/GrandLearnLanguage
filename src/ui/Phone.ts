@@ -163,7 +163,7 @@ export class Phone {
       row('Sensibilité du micro', '', range('micSensitivity', 0, 1, 0.05)),
       row('Reconnaissance vocale', llm.status.stt ? 'Whisper disponible sur le serveur.' : 'Whisper indisponible : Web Speech du navigateur.', select('sttEngine', [['auto', 'Automatique'], ['webspeech', 'Navigateur (Web Speech)'], ['whisper', 'Serveur (Whisper)']])),
       h('h3', { style: 'color:var(--gold)' }, 'Audio'),
-      row('Musique', '', range('musicVolume', 0, 1, 0.05)), row('Effets', '', range('sfxVolume', 0, 1, 0.05)), row('Voix', '', range('voiceVolume', 0, 1, 0.05)), row('Ambiance', '', range('ambienceVolume', 0, 1, 0.05)),
+      row('Effets', '', range('sfxVolume', 0, 1, 0.05)), row('Voix', '', range('voiceVolume', 0, 1, 0.05)), row('Ambiance', '', range('ambienceVolume', 0, 1, 0.05)),
       row('Appel à la prière lointain', 'Désactivé par défaut. Nécessite un fichier fourni (voir README).', toggle('adhan')),
       row('Fréquence des interpellations', 'Les passants qui te parlent spontanément.', range('ambientFrequency', 0, 1, 0.05)),
       h('h3', { style: 'color:var(--gold)' }, 'Affichage et contrôles'),

@@ -93,7 +93,7 @@ export const defaultSettings: Settings = {
   subtitlesAlways: true,
   ambientFrequency: 0.5,
   adhan: false,
-  musicVolume: 0.45,
+  musicVolume: 0, // pas de musique dans le jeu : seulement ambiance, voix et effets
   sfxVolume: 0.8,
   voiceVolume: 1,
   ambienceVolume: 0.6,

@@ -48,7 +48,7 @@ class AudioManager {
     if (!this.ctx) return;
     const s = getState().settings;
     const t = this.ctx.currentTime;
-    this.buses.music.gain.setTargetAtTime(s.musicVolume * 0.6, t, 0.1);
+    this.buses.music.gain.setTargetAtTime(0, t, 0.1); // aucune musique, même avec une ancienne sauvegarde
     this.buses.sfx.gain.setTargetAtTime(s.sfxVolume, t, 0.05);
     this.buses.voice.gain.setTargetAtTime(s.voiceVolume, t, 0.05);
     this.buses.ambience.gain.setTargetAtTime(s.ambienceVolume, t, 0.1);

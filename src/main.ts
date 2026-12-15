@@ -43,7 +43,6 @@ import { DialogueManager } from './dialogue/DialogueManager';
 import { quests } from './quests/QuestEngine';
 import { audio } from './audio/AudioManager';
 import { initSfx } from './audio/Sfx';
-import { music } from './audio/Music';
 import { Ambience } from './audio/Ambience';
 import { h } from './ui/dom';
 import { Hud } from './ui/Hud';
@@ -151,7 +150,6 @@ async function boot(): Promise<void> {
       cam.setDialogue(player.position, target);
       engine.postfx.focus(target.clone().add(new THREE.Vector3(0, 1.55, 0)));
       if (!npc) crowd.holdNearest(at, 30);
-      music.setMood('dialogue');
     },
     onClose() {
       engine.input.enabled = modalCount === 0;
@@ -297,7 +295,7 @@ async function boot(): Promise<void> {
   bus.on('fx:celebrate', ({ big }) => {
     particles.confetti.burst(player.position.clone().add(new THREE.Vector3(0, 1.6, 0)));
     cam.addShake(big ? 0.35 : 0.15);
-    if (big) { engine.slowMotion(1.1); music.flourish(); }
+    if (big) engine.slowMotion(1.1);
   });
   // ------------------------------------------------------------------ vie sociale
   const recentScenes: string[] = [];
@@ -617,7 +615,6 @@ async function boot(): Promise<void> {
       engine.camera.getWorldDirection(camDir);
       audio.setListener(engine.camera.position.x, engine.camera.position.y, engine.camera.position.z, camDir.x, camDir.z);
       ambience.update(dt, player.position, gameHour(), inside);
-      if (!dialogue.isOpen) music.setMood(dayNight.night > 0.5 ? 'night' : 'day');
     },
   });
 
@@ -679,7 +676,6 @@ async function boot(): Promise<void> {
     if (getState().quests.flags['found:mimi']) animals.setMimiFound(true);
 
     audio.unlock();
-    music.start();
     ambience.start();
     quests.init();
     touchStreak();
