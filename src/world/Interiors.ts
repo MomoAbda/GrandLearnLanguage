@@ -11,6 +11,7 @@ import { MAT } from './Materials';
 import { physics } from '../core/Physics';
 import { labelTexture, signTexture, zelligeTexture } from './Textures';
 import { getPack } from '../language/registry';
+import { arDisplay } from '../language/display';
 
 export interface Room {
   loc: LocationDef;
@@ -64,7 +65,7 @@ export class Interiors {
       if (!txt) continue;
       const mat = s.mesh.material as THREE.MeshStandardMaterial;
       mat.map?.dispose();
-      mat.map = signTexture(txt.ar, txt.fr, { bg: '#2a2420', w: 512, h: 160 });
+      mat.map = signTexture(arDisplay(txt), txt.fr, { bg: '#2a2420', w: 512, h: 160 });
       mat.needsUpdate = true;
     }
   }

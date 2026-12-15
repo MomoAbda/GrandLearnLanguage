@@ -12,6 +12,7 @@ import { PropSet } from './Props';
 import { physics } from '../core/Physics';
 import { signTexture, graffitiTexture, labelTexture } from './Textures';
 import { getPack } from '../language/registry';
+import { arDisplay } from '../language/display';
 
 export interface SignInfo { mesh: THREE.Mesh; key: string }
 export interface DoorInfo { locationId: string; x: number; z: number; rotY: number }
@@ -653,11 +654,11 @@ export class CityBuilder {
       if (!txt) continue;
       const mat = s.mesh.material as THREE.MeshStandardMaterial;
       mat.map?.dispose();
-      if (s.key.startsWith('graffiti')) mat.map = graffitiTexture(txt.ar, s.mesh.userData.graffitiColor as string);
-      else if (s.key.startsWith('street')) mat.map = signTexture(txt.ar, txt.tr, { bg: '#1f4f8b', accent: '#f4efe6', w: 384, h: 128 });
-      else if (s.key === 'bus_stop') mat.map = signTexture(txt.ar, txt.tr, { bg: '#2e8b57', w: 256, h: 128 });
-      else if (s.mesh.userData.shopColor) mat.map = signTexture(txt.ar, txt.fr, { bg: s.mesh.userData.shopColor as string, w: 512, h: 122 });
-      else mat.map = signTexture(txt.ar, txt.fr, { bg: s.key === 'pharmacy' ? '#1f8b4c' : s.key === 'bakery' ? '#8a4b1f' : s.key === 'cafe' ? '#3a2a1f' : '#1f6f8b' });
+      if (s.key.startsWith('graffiti')) mat.map = graffitiTexture(arDisplay(txt), s.mesh.userData.graffitiColor as string);
+      else if (s.key.startsWith('street')) mat.map = signTexture(arDisplay(txt), txt.tr, { bg: '#1f4f8b', accent: '#f4efe6', w: 384, h: 128 });
+      else if (s.key === 'bus_stop') mat.map = signTexture(arDisplay(txt), txt.tr, { bg: '#2e8b57', w: 256, h: 128 });
+      else if (s.mesh.userData.shopColor) mat.map = signTexture(arDisplay(txt), txt.fr, { bg: s.mesh.userData.shopColor as string, w: 512, h: 122 });
+      else mat.map = signTexture(arDisplay(txt), txt.fr, { bg: s.key === 'pharmacy' ? '#1f8b4c' : s.key === 'bakery' ? '#8a4b1f' : s.key === 'cafe' ? '#3a2a1f' : '#1f6f8b' });
       mat.needsUpdate = true;
     }
   }

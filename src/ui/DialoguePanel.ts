@@ -8,12 +8,13 @@
 import type { Emotion, Triple } from '../data/schemas';
 import type { DialogueManager, DialogueView } from '../dialogue/DialogueManager';
 import type { WordScore } from '../speech/Pronunciation';
-import { h, clear, arText } from './dom';
+import { h, clear } from './dom';
 import { getState } from '../state/store';
 import { getPack } from '../language/registry';
 import { recorder } from '../speech/Recorder';
 import { normalize } from '../language/util';
 import { bus } from '../core/EventBus';
+import { arDisplay } from '../language/display';
 
 const EMOJI_FREE_EMOTION: Record<Emotion, string> = {
   neutral: '', happy: '♪', laugh: 'ha ha', surprised: '!', confused: '?', annoyed: '#', sad: '…', love: '♥', thinking: '···',
@@ -97,15 +98,14 @@ export class DialoguePanel implements DialogueView {
   }
 
   /** Découpe la phrase arabe en mots survolables (traduction du glossaire). */
-  private arWords(text: string): HTMLElement {
-    const s = getState().settings;
+  private arWords(line: Triple): HTMLElement {
     const pack = getPack();
     const span = h('div', { class: 'ar' });
-    for (const w of text.split(/(\s+)/)) {
+    for (const w of arDisplay(line).split(/(\s+)/)) {
       if (!w.trim()) { span.append(w); continue; }
       const n = normalize(w).trim();
       const v = pack.vocab.find((e) => e.ar.split('/').some((f) => normalize(f).trim() === n));
-      span.append(v ? h('span', { class: 'w', title: `${v.tr} — ${v.fr}` }, arText(w, s.showHarakat || !pack.hasHarakat)) : arText(w, s.showHarakat || !pack.hasHarakat));
+      span.append(v ? h('span', { class: 'w', title: `${v.tr} — ${v.fr}` }, w) : w);
     }
     return span;
   }
@@ -115,7 +115,7 @@ export class DialoguePanel implements DialogueView {
     const immersion = s.helpLevel === 'immersion';
     const emo = EMOJI_FREE_EMOTION[opts.emotion];
     clear(this.npcBox, ...[
-      this.arWords(line.ar),
+      this.arWords(line),
       !immersion && s.showTranslit ? h('div', { class: 'tr' }, line.tr) : null,
       !immersion && s.showTranslation && s.helpLevel === 'full' ? h('div', { class: 'fr' }, `${line.fr}${emo ? `  ${emo}` : ''}`) : null,
       immersion || s.helpLevel === 'partial' ? h('button', { class: 'btn small ghost', style: 'margin-top:6px', onclick: (e: Event) => { (e.currentTarget as HTMLElement).replaceWith(h('div', { class: 'fr' }, `${line.tr} — ${line.fr}`)); } }, 'Afficher la traduction') : null,
@@ -147,7 +147,7 @@ export class DialoguePanel implements DialogueView {
     this.fbBox.append(h('span', {}, fb.understood ? (fb.score !== null && fb.score >= 0.7 ? 'Parfait, on t\'a compris !' : 'Compris !') : 'Pas compris… essaie la phrase d\'aide.'));
     if (fb.errors.length) this.fbBox.append(h('span', { class: 'fr' }, fb.errors.join(' · ')));
     if (fb.correction && !fb.understood) this.fbBox.append(h('span', { class: 'ar', style: 'font-size:1.15em' }, fb.correction));
-    if (fb.word) this.fbBox.append(h('span', { class: 'word' }, '📒 ', h('span', { class: 'ar' }, fb.word.ar), ` ${fb.word.tr} = ${fb.word.fr}`));
+    if (fb.word) this.fbBox.append(h('span', { class: 'word' }, '📒 ', h('span', { class: 'ar' }, arDisplay(fb.word)), ` ${fb.word.tr} = ${fb.word.fr}`));
     this.fbBox.classList.remove('hidden');
   }
 
@@ -156,7 +156,7 @@ export class DialoguePanel implements DialogueView {
     clear(this.suggBox);
     for (const l of list) {
       const b = h('button', { class: 'sugg', title: 'Clique pour la choisir comme modèle, puis dis-la (Espace). Double-clic : l\'envoyer telle quelle.' },
-        h('span', { class: 'ar' }, arText(l.ar, s.showHarakat)),
+        h('span', { class: 'ar' }, arDisplay(l)),
         s.showTranslit ? h('span', { class: 'tr' }, l.tr) : null,
         s.helpLevel === 'full' ? h('span', { class: 'fr' }, l.fr) : null);
       b.addEventListener('click', () => {
@@ -172,10 +172,9 @@ export class DialoguePanel implements DialogueView {
   }
 
   hint(line: Triple): void {
-    const s = getState().settings;
     clear(this.hintBox, 
       h('div', { class: 'fr', style: 'font-size:.8em' }, '💡 Essaie de dire :'),
-      h('div', { class: 'ar' }, arText(line.ar, s.showHarakat)),
+      h('div', { class: 'ar' }, arDisplay(line)),
       h('div', { class: 'tr' }, line.tr),
       h('div', { class: 'fr' }, line.fr),
     );

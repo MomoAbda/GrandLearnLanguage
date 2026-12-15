@@ -4,12 +4,13 @@
  * mode photo et paramètres complets.
  */
 import { Modal } from './Modal';
-import { h, clear, arText } from './dom';
+import { h, clear } from './dom';
 import { getState, setState, defaultSettings, type Settings } from '../state/store';
 import { getPack, PACKS } from '../language/registry';
 import { dueWords, learnWord } from '../state/progression';
 import { tts } from '../speech/Tts';
 import { llm } from '../ai/LlmClient';
+import { arDisplay } from '../language/display';
 
 type Tab = 'messages' | 'carnet' | 'revision' | 'culture' | 'progres' | 'reglages';
 
@@ -64,7 +65,7 @@ export class Phone {
       s.messages.length ? null : h('p', {}, 'Pas encore de messages. Achète une puce chez Rachid !'),
       ...s.messages.map((m) => h('div', { class: `msg${m.read ? '' : ' unread'}` },
         h('div', { class: 'from' }, m.from),
-        h('div', { class: 'ar' }, arText(m.ar, s.settings.showHarakat)),
+        h('div', { class: 'ar' }, arDisplay(m)),
         s.settings.showTranslit ? h('div', { class: 'tr' }, m.tr) : null,
         s.settings.helpLevel !== 'immersion' ? h('div', { class: 'fr' }, m.fr) : null,
         h('button', { class: 'btn small ghost', style: 'margin-top:4px', onclick: () => void tts.speak(m.ar) }, '🔊 Écouter'))));
@@ -82,7 +83,7 @@ export class Phone {
         ...known.filter((v) => v.theme === th).map((v) => {
           const c = s.vocab[v.id];
           return h('div', { class: 'vocab-row' },
-            h('span', { class: 'ar' }, arText(v.arVoc ?? v.ar, s.settings.showHarakat)),
+            h('span', { class: 'ar' }, arDisplay({ ar: v.arVoc ?? v.ar, tr: v.tr })),
             h('span', { class: 'tr' }, v.tr),
             h('span', { class: 'fr' }, v.fr, v.note ? h('small', { style: 'display:block;opacity:.7' }, v.note) : null),
             h('span', { style: 'display:flex;gap:6px;align-items:center' },
@@ -92,7 +93,6 @@ export class Phone {
   }
 
   private revision(b: HTMLElement): void {
-    const s = getState();
     const pack = getPack();
     const due = dueWords(50);
     if (!this.card && due.length) this.card = { id: due[0], revealed: false };
@@ -105,7 +105,7 @@ export class Phone {
     const answer = (ok: boolean) => { learnWord(v.id, ok, true); this.card = null; this.render(); };
     clear(b, h('div', { class: 'flash' },
       h('div', { class: 'fr', style: 'margin-bottom:10px' }, `${due.length} carte(s) à réviser`),
-      h('div', { class: 'ar' }, arText(v.arVoc ?? v.ar, s.settings.showHarakat)),
+      h('div', { class: 'ar' }, arDisplay({ ar: v.arVoc ?? v.ar, tr: v.tr })),
       h('button', { class: 'btn small ghost', style: 'margin:8px', onclick: () => void tts.speak(v.ar) }, '🔊 Écouter'),
       this.card.revealed
         ? h('div', {}, h('div', { class: 'tr', style: 'font-size:1.3em' }, v.tr), h('div', { class: 'fr', style: 'font-size:1.2em;margin:6px 0 16px' }, v.fr),
@@ -120,7 +120,7 @@ export class Phone {
     clear(b, ...pack.culture.map((c) => h('div', { class: 'quest' },
       h('h3', {}, c.title),
       h('p', { class: 'fr', style: 'color:var(--cream)' }, c.body),
-      ...c.examples.map((e) => h('div', { style: 'padding:4px 0' }, h('span', { class: 'ar', style: 'font-size:1.2em' }, e.ar), ' — ', h('span', { class: 'tr' }, e.tr), ' — ', h('span', { class: 'fr' }, e.fr))))));
+      ...c.examples.map((e) => h('div', { style: 'padding:4px 0' }, h('span', { class: 'ar', style: 'font-size:1.2em' }, arDisplay(e)), ' — ', h('span', { class: 'tr' }, e.tr), ' — ', h('span', { class: 'fr' }, e.fr))))));
   }
 
   private progres(b: HTMLElement): void {
@@ -156,7 +156,7 @@ export class Phone {
       row('Niveau d\'aide', 'Complète : arabe + translittération + français. Partielle : traduction à la demande. Immersion : arabe seul.', select('helpLevel', [['full', 'Complète'], ['partial', 'Partielle'], ['immersion', 'Immersion']])),
       row('Translittération', 'Arabizi (darija) ou translittération savante (MSA).', toggle('showTranslit')),
       row('Traduction française', '', toggle('showTranslation')),
-      row('Harakat (voyelles)', 'Surtout utile en arabe standard.', toggle('showHarakat')),
+      row('Harakat (voyelles)', 'Voyelles courtes pour bien lire (en darija, ajoutées d\'après la prononciation). Recommandé aux débutants.', toggle('showHarakat')),
       row('Utiliser le cerveau IA (Claude)', llm.status.llm ? 'Serveur détecté : PNJ improvisés.' : 'Aucun serveur IA détecté : répliques scriptées hors-ligne.', toggle('useLlm')),
       h('h3', { style: 'color:var(--gold)' }, 'Voix et micro'),
       row('Vitesse de la voix', '', range('ttsRate', 0.6, 1.3, 0.05)),

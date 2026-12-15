@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { h, clear } from './dom';
 import { getPack } from '../language/registry';
 import { learnWord, wordsInText, addXp } from '../state/progression';
+import { arDisplay } from '../language/display';
 
 export class Loupe {
   active = false;
@@ -38,7 +39,7 @@ export class Loupe {
     const t = targets.find((x) => x.mesh === hits[0].object);
     const text = t ? getPack().signs[t.key] : undefined;
     if (!t || !text) { this.tip.classList.add('hidden'); return; }
-    clear(this.tip, h('div', { class: 'ar' }, text.ar), h('div', { class: 'tr' }, text.tr), h('div', { class: 'fr' }, text.fr));
+    clear(this.tip, h('div', { class: 'ar' }, arDisplay(text)), h('div', { class: 'tr' }, text.tr), h('div', { class: 'fr' }, text.fr));
     this.tip.style.left = '50%';
     this.tip.style.top = '46%';
     this.tip.classList.remove('hidden');

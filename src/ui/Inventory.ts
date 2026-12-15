@@ -7,6 +7,7 @@ import { getState } from '../state/store';
 import { ITEM_BY_ID } from '../data/items';
 import { getPack } from '../language/registry';
 import { consume } from '../state/progression';
+import { arDisplay } from '../language/display';
 
 export class Inventory {
   modal: Modal;
@@ -28,7 +29,7 @@ export class Inventory {
         const edible = !!(def?.hunger || def?.energy);
         return h('div', { class: 'item' },
           h('div', { class: 'ic' }, def?.icon ?? '📦'),
-          h('div', { class: 'ar' }, name?.ar ?? id),
+          h('div', { class: 'ar' }, name ? arDisplay(name) : id),
           h('div', { class: 'tr' }, name?.tr ?? ''),
           h('div', { class: 'fr' }, `${name?.fr ?? id} ×${q}`),
           edible ? h('button', { class: 'btn small gold', style: 'margin-top:6px', onclick: () => { consume(id); this.render(); } }, def?.category === 'drink' ? 'Boire' : 'Manger') : null);

@@ -8,6 +8,7 @@ import { QUESTS, QUEST_BY_ID } from '../data/quests';
 import { NPC_BY_ID } from '../data/npcs';
 import { getState } from '../state/store';
 import { quests } from '../quests/QuestEngine';
+import { arDisplay } from '../language/display';
 
 type Tab = 'active' | 'done' | 'log';
 
@@ -52,7 +53,7 @@ export class Journal {
         ...s.dialogueLog.map((e) => h('div', { class: 'quest' },
           h('h3', {}, NPC_BY_ID[e.npcId]?.name ?? e.npcId, h('span', { class: 'fr', style: 'font-size:.75em;margin-left:8px' }, `Jour ${Math.floor(e.t / 1440) + 1}`)),
           ...e.lines.map((l) => h('div', { style: `padding:3px 0;${l.who === 'player' ? 'text-align:right;color:#bfe7ff' : ''}` },
-            h('div', { class: 'ar', style: 'font-size:1.15em' }, l.ar),
+            h('div', { class: 'ar', style: 'font-size:1.15em' }, arDisplay(l)),
             l.tr ? h('div', { class: 'tr', style: 'font-size:.85em' }, l.tr) : null,
             l.fr ? h('div', { class: 'fr', style: 'font-size:.85em' }, l.fr) : null)))));
     }

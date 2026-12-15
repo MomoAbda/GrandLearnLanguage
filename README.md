@@ -73,7 +73,7 @@ Désactivé par défaut, et **aucun enregistrement n'est fourni**. Pour l'active
 
 **Pipeline vocal** : on maintient le micro → forme d'onde en direct → transcription → analyse d'intention → **score de prononciation mot par mot** (vert = bien, orange = presque, barré = manquant) → réplique du PNJ (voix + gestes + lunettes synchronisés sur l'amplitude) → retour pédagogique (erreurs en français, correction, mot à retenir). Après deux incompréhensions, le PNJ **simplifie** et propose la phrase exacte. Boutons **Aide / Répéter / Lentement** toujours visibles. Pas de micro ? On écrit en **arabe ou en arabizi** (`salam, ana ismi Sami`) — un peu moins d'XP, jamais de blocage. Un clic sur une suggestion la prend comme modèle, un double-clic l'envoie.
 
-**Affichage** : arabe / translittération / traduction, avec trois niveaux (complet, partiel, immersion), harakat activables, mots survolables (glossaire), taille de texte, mode daltonien.
+**Affichage** : arabe / translittération / traduction, avec trois niveaux (complet, partiel, immersion), harakat (voyelles) activées par défaut — en darija, elles sont ajoutées automatiquement d'après la prononciation (translittération) —, mots survolables (glossaire), taille de texte, mode daltonien.
 
 **Progression** : XP, niveaux, compétences (écoute, expression, vocabulaire, prononciation), niveau CECRL (A1 → B2), combos, série de jours, badges, argent (dinars), faim/énergie, amitié avec chaque PNJ. **Carnet de vocabulaire** avec répétition espacée (boîtes de Leitner) et mini-jeu de **révision** (cartes) dans le téléphone ; le **marchandage** est un mini-jeu de dialogue (une seule baisse par article, −20 % max, validée par le moteur).
 

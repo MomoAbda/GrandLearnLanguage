@@ -8,6 +8,7 @@ import { h, clear } from './dom';
 import { bus } from '../core/EventBus';
 import { getState, store, XP_PER_LEVEL } from '../state/store';
 import type { Triple } from '../data/schemas';
+import { arDisplay } from '../language/display';
 
 export class Hud {
   root = h('div', { id: 'hud' });
@@ -92,7 +93,7 @@ export class Hud {
 
   private chatter(text: Triple, pos: THREE.Vector3): void {
     const s = getState().settings;
-    const el = h('div', { class: 'chatter' }, h('div', { class: 'ar' }, text.ar), s.showTranslit ? h('div', { style: 'font-size:.8em;color:#7a5a2a' }, text.tr) : null, s.helpLevel === 'full' ? h('div', { style: 'font-size:.75em;color:#555' }, text.fr) : null);
+    const el = h('div', { class: 'chatter' }, h('div', { class: 'ar' }, arDisplay(text)), s.showTranslit ? h('div', { style: 'font-size:.8em;color:#7a5a2a' }, text.tr) : null, s.helpLevel === 'full' ? h('div', { style: 'font-size:.75em;color:#555' }, text.fr) : null);
     this.root.append(el);
     this.chatters.push({ el, pos, t: 5 });
   }

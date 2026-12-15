@@ -8,6 +8,7 @@ import { drawCityMap, WORLD_MIN, WORLD_MAX } from './MapRender';
 import { HERO_PLACEMENTS } from '../world/CityLayout';
 import { getState } from '../state/store';
 import { getPack } from '../language/registry';
+import { arDisplay } from '../language/display';
 
 export class MapScreen {
   modal: Modal;
@@ -42,7 +43,7 @@ export class MapScreen {
     const pack = getPack();
     clear(this.legend, h('div', { style: 'font-weight:800;margin-bottom:6px;color:var(--gold)' }, 'Lieux (clic = GPS)'),
       ...HERO_PLACEMENTS.map((p) => h('button', { onclick: () => { this.onPick(p.door.x, p.door.z, p.loc.fr); this.draw(); } },
-        h('span', {}, p.loc.icon), h('span', {}, p.loc.fr), h('span', { class: 'ar', style: 'margin-left:auto;opacity:.8' }, pack.locations[p.loc.id]?.ar ?? ''))));
+        h('span', {}, p.loc.icon), h('span', {}, p.loc.fr), h('span', { class: 'ar', style: 'margin-left:auto;opacity:.8' }, arDisplay(pack.locations[p.loc.id])))));
     this.modal.open();
     this.draw();
   }

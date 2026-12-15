@@ -17,6 +17,7 @@ import { physics } from '../core/Physics';
 import { getPack } from '../language/registry';
 import type { Particles } from '../world/Particles';
 import type { ShopFront, ShopType } from '../world/FacadeDetails';
+import { arDisplay } from '../language/display';
 
 export type CartKind = 'garantita' | 'oranges' | 'the' | 'jus' | 'msemen' | 'naanaa' | 'flexy' | 'ballons';
 
@@ -300,7 +301,7 @@ export class Vendors {
       if (!txt) continue;
       const mat = s.mesh.material as THREE.MeshStandardMaterial;
       mat.map?.dispose();
-      mat.map = signTexture(txt.ar, txt.fr, { bg: s.key === 'cart_flexy' ? '#0f5a56' : s.key === 'cart_the' ? '#5a3a22' : '#b8452f', w: 384, h: 96 });
+      mat.map = signTexture(arDisplay(txt), txt.fr, { bg: s.key === 'cart_flexy' ? '#0f5a56' : s.key === 'cart_the' ? '#5a3a22' : '#b8452f', w: 384, h: 96 });
       mat.needsUpdate = true;
     }
   }

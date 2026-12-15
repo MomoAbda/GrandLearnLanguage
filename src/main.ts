@@ -203,7 +203,11 @@ async function boot(): Promise<void> {
   // paramètres sauvegardés à chaque changement
   let lastSettings = getState().settings;
   store.subscribe((s) => {
-    if (s.settings !== lastSettings) { lastSettings = s.settings; saveManager.saveSettings(); applyDisplaySettings(); }
+    if (s.settings !== lastSettings) {
+      // les enseignes 3D suivent l'option « voyelles »
+      if (s.settings.showHarakat !== lastSettings.showHarakat) { city.refreshSigns(); interiors.refreshSigns(); vendors.refreshSigns(); }
+      lastSettings = s.settings; saveManager.saveSettings(); applyDisplaySettings();
+    }
   });
 
   // ------------------------------------------------------------------ photo
