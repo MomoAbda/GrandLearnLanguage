@@ -572,7 +572,12 @@ async function boot(): Promise<void> {
   loading.remove();
 
   // ------------------------------------------------------------------ écran titre → partie
-  const title = new TitleScreen(ui, hasSave, (mode, profile) => { void startGame(mode, profile); });
+  const title = new TitleScreen(ui, hasSave, (mode, profile) => {
+    startGame(mode, profile).catch((e: unknown) => {
+      console.error('[start] échec du démarrage', e);
+      bus.emit('notify', { text: 'Impossible de lancer la partie', kind: 'warn', sub: e instanceof Error ? e.message : String(e) });
+    });
+  });
   async function startGame(mode: 'continue' | 'new', profile: { name: string; appearance: import('./data/schemas').Appearance; lang: string }): Promise<void> {
     if (mode === 'new') {
       const settings = { ...defaultSettings, ...getState().settings };

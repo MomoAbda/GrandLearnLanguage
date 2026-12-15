@@ -80,8 +80,25 @@ export class TitleScreen {
     };
     const nameInput = h('input', { type: 'text', placeholder: 'Ton prénom (ex. Sami, Lina)', maxlength: 20 });
     nameInput.value = this.name;
-    nameInput.addEventListener('input', () => { this.name = nameInput.value.trim(); });
-    nameInput.addEventListener('keydown', (e) => e.stopPropagation());
+    const nameError = h('div', { class: 'name-error hidden' }, '⚠ Écris d\'abord ton prénom (en haut) pour commencer.');
+    const start = () => {
+      if (!this.name) {
+        // le champ est souvent hors de vue (panneau défilant) : on y remonte et on le signale clairement
+        nameError.classList.remove('hidden');
+        nameInput.classList.add('invalid');
+        nameInput.placeholder = 'Ton prénom ici 🙂';
+        nameInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        nameInput.focus({ preventScroll: true });
+        bus.emit('sfx', { name: 'fail' });
+        return;
+      }
+      this.onStart('new', { name: this.name, appearance: this.app, lang: this.lang });
+    };
+    nameInput.addEventListener('input', () => {
+      this.name = nameInput.value.trim();
+      if (this.name) { nameError.classList.add('hidden'); nameInput.classList.remove('invalid'); }
+    });
+    nameInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') start(); });
     const heightInput = h('input', { type: 'range', min: 0.9, max: 1.1, step: 0.01 });
     heightInput.value = String(this.app.height);
     heightInput.addEventListener('input', () => { this.app.height = parseFloat(heightInput.value); this.updatePreview(); });
@@ -110,10 +127,8 @@ export class TitleScreen {
       ),
       h('div', { class: 'title-actions' },
         h('button', { class: 'btn', onclick: () => { this.app = { ...randomAppearance(this.rand), height: 1 }; this.creator(); } }, '🎲 Au hasard'),
-        h('button', { class: 'btn gold', onclick: () => {
-          if (!this.name) { nameInput.focus(); nameInput.placeholder = 'Choisis un prénom 🙂'; return; }
-          this.onStart('new', { name: this.name, appearance: this.app, lang: this.lang });
-        } }, 'Commencer ▶')),
+        h('button', { class: 'btn gold', onclick: start }, 'Commencer ▶'),
+        nameError),
     );
     this.box.style.overflowY = 'auto';
     this.box.style.maxHeight = '92vh';

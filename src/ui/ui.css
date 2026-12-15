@@ -232,3 +232,5 @@ select { background: var(--cream); color: var(--ink); border-radius: 8px; border
 /* pendant un dialogue, le tutoriel se range en bas à gauche pour ne pas masquer les répliques */
 body.dlg-open .tutorial { top: auto; bottom: 240px; left: 10px; transform: none; max-width: 180px; font-size: .8em; padding: 10px 12px; }
 body.modal-open .tutorial { display: none; }
+.name-error { color: #ffb4a8; font-weight: 700; align-self: center; font-size: .95em; }
+.title input.invalid { outline: 3px solid var(--red); }
