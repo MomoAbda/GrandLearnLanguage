@@ -101,11 +101,21 @@ for (const pack of PACKS) {
   for (const k of Object.keys(pack.intents)) if (!(INTENTS as readonly string[]).includes(k)) err(`${L} intention inconnue dans les motifs : ${k}`);
   const missingHelp = ['greet', 'thanks', 'goodbye', 'order', 'ask_price', 'pay', 'introduce_self'].filter((i) => !pack.help[i as keyof typeof pack.help]?.length);
   if (missingHelp.length) err(`${L} phrases d'aide manquantes : ${missingHelp.join(', ')}`);
+  for (const sc of pack.social) {
+    if (!sc.steps.length) err(`${L} scène sociale vide : ${sc.id}`);
+    for (const [i, st] of sc.steps.entries()) {
+      const w = `${L} scène ${sc.id}#${i}`;
+      if (!tripleOk(st.say) || !tripleOk(st.ok) || (st.okNo && !tripleOk(st.okNo))) err(`${w} : réplique invalide`);
+      if (st.expect !== 'any') for (const e of st.expect) if (!(INTENTS as readonly string[]).includes(e)) err(`${w} : intention inconnue « ${e} »`);
+      if (!st.model && !(st.expect !== 'any' && st.expect.includes('ask_time'))) err(`${w} : réponse modèle manquante`);
+    }
+  }
+  if (!pack.socialBye.length || !pack.socialSkip.length) err(`${L} formules sociales (au revoir / encouragement) manquantes`);
   for (const a of pack.ambient) if (!tripleOk(a.prompt) || !tripleOk(a.reply)) err(`${L} interpellation ambiante invalide`);
   for (const n of [0, 1, 2, 3, 11, 25, 100, 250, 1000]) if (!pack.number(n).ar) err(`${L} number(${n}) vide`);
   for (const [h, m] of [[8, 0], [8, 30], [12, 15], [17, 45]]) if (!pack.time(h, m).ar) err(`${L} time(${h},${m}) vide`);
   if (pack.vocab.length < 80) warn(`${L} seulement ${pack.vocab.length} mots de vocabulaire`);
-  console.log(`${L} ${pack.vocab.length} mots, ${Object.keys(pack.signs).length} panneaux, ${Object.keys(pack.quests).length} répliques de quête, ${pack.culture.length} notes culturelles`);
+  console.log(`${L} ${pack.vocab.length} mots, ${Object.keys(pack.signs).length} panneaux, ${Object.keys(pack.quests).length} répliques de quête, ${pack.culture.length} notes culturelles, ${pack.social.length} scènes sociales`);
 }
 
 // les deux packs doivent couvrir les mêmes panneaux et répliques de quêtes
@@ -113,6 +123,8 @@ const [a, b] = PACKS;
 if (a && b) {
   for (const k of Object.keys(a.signs)) if (!b.signs[k]) err(`[${b.id}] panneau manquant : ${k}`);
   for (const k of Object.keys(b.signs)) if (!a.signs[k]) err(`[${a.id}] panneau manquant : ${k}`);
+  const ids = (p: typeof a) => p.social.map((x) => `${x.id}:${x.steps.length}`).sort().join(',');
+  if (ids(a) !== ids(b)) err(`Les scènes sociales diffèrent entre ${a.id} et ${b.id}`);
   for (const k of Object.keys(a.quests)) if (!b.quests[k]) warn(`[${b.id}] réplique de quête absente : ${k}`);
 }
 

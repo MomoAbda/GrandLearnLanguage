@@ -36,7 +36,8 @@ import { NpcManager, type Npc } from './entities/Npc';
 import { Animals } from './entities/Animals';
 import { randomAppearance } from './entities/CharacterBuilder';
 import { Traffic } from './ai/Traffic';
-import { Crowd } from './ai/Crowd';
+import { Crowd, type Talker } from './ai/Crowd';
+import type { SocialScene } from './language/types';
 import { llm } from './ai/LlmClient';
 import { DialogueManager } from './dialogue/DialogueManager';
 import { quests } from './quests/QuestEngine';
@@ -286,9 +287,33 @@ async function boot(): Promise<void> {
     cam.addShake(big ? 0.35 : 0.15);
     if (big) { engine.slowMotion(1.1); music.flourish(); }
   });
+  // ------------------------------------------------------------------ vie sociale
+  const recentScenes: string[] = [];
+  /** Choisit une scène sociale adaptée (niveau, groupe) en évitant les répétitions récentes. */
+  function chooseScene(group: boolean): SocialScene | null {
+    const s = getState();
+    const advanced = s.level >= 3 || s.cefr !== 'A1';
+    let pool = getPack().social.filter((sc) => (!group || sc.group) && (advanced || sc.level === 'A1'));
+    if (!pool.length) pool = getPack().social;
+    const fresh = pool.filter((sc) => !recentScenes.includes(sc.id));
+    const list = fresh.length ? fresh : pool;
+    const sc = list[Math.floor(Math.random() * list.length)] ?? null;
+    if (sc) { recentScenes.push(sc.id); if (recentScenes.length > 4) recentScenes.shift(); }
+    return sc;
+  }
+  function talkTo(t: Talker, scene: SocialScene | null): void {
+    if (!scene) return;
+    crowd.hold(t.c, 999);
+    const d = player.position.clone().sub(t.c.root.position);
+    t.c.root.rotation.y = Math.atan2(d.x, d.z);
+    dialogue.openSocial(scene, t.c.root.position, t);
+  }
   bus.on('ambient:prompt', ({ index, x, z }) => {
     if (!playing || dialogue.isOpen || modalCount || transition || photoMode || getState().position.interior) return;
-    dialogue.openAmbient(index, new THREE.Vector3(x, 0, z));
+    const t = crowd.talkerAt(x, z);
+    // un passant engage souvent une vraie petite conversation, parfois juste une question
+    if (t && Math.random() < 0.6) talkTo(t, chooseScene(false));
+    else dialogue.openAmbient(index, new THREE.Vector3(x, 0, z), t);
   });
   bus.on('find', ({ target }) => { if (target === 'mimi') animals.setMimiFound(true); });
   bus.on('quest:completed', () => { void saveManager.save(); });
@@ -377,6 +402,14 @@ async function boot(): Promise<void> {
     const pack = getPack();
     if (npc) return { label: `Parler à <b>${npc.sheet.name}</b> <span class="ar">${npc.sheet.nameAr}</span>`, run: () => dialogue.open(npc, pos) };
     if (!inside) {
+      const t = crowd.nearestTalker(pos, 2.3);
+      if (t) {
+        const n = t.person.name;
+        return {
+          label: t.group ? `Rejoindre la discussion — <b>${n.fr}</b> <span class="ar">${n.ar}</span>` : `Parler à <b>${n.fr}</b> <span class="ar">${n.ar}</span>`,
+          run: () => talkTo(t, chooseScene(t.group)),
+        };
+      }
       const found = animals.nearestFindable(pos);
       if (found && !getState().quests.flags['found:mimi']) {
         return {

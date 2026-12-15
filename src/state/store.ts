@@ -73,7 +73,7 @@ export interface GameState {
   combo: number;
   bestCombo: number;
   badges: string[];
-  stats: { conversations: number; perfectReplies: number; wordsSpoken: number; helpUsed: number };
+  stats: { conversations: number; perfectReplies: number; wordsSpoken: number; helpUsed: number; encounters?: number };
   position: { x: number; y: number; z: number; interior: string | null; yaw: number };
   waypoint: { x: number; z: number; label: string } | null;
   settings: Settings;
@@ -126,7 +126,7 @@ export const initialState = (): GameState => ({
   combo: 0,
   bestCombo: 0,
   badges: [],
-  stats: { conversations: 0, perfectReplies: 0, wordsSpoken: 0, helpUsed: 0 },
+  stats: { conversations: 0, perfectReplies: 0, wordsSpoken: 0, helpUsed: 0, encounters: 0 },
   position: { x: 0, y: 0, z: 0, interior: null, yaw: 0 },
   waypoint: null,
   settings: { ...defaultSettings },

@@ -12,7 +12,11 @@ import { getState } from '../state/store';
 import { llm } from '../ai/LlmClient';
 import type { NpcSheet } from '../data/schemas';
 
-export interface SpeakOptions { npc?: NpcSheet; rate?: number; onAmp?: (a: number) => void }
+export interface SpeakOptions {
+  npc?: NpcSheet; rate?: number; onAmp?: (a: number) => void;
+  /** Voix d'un passant (sans fiche PNJ) : genre et hauteur. */
+  gender?: 'f' | 'm'; pitch?: number;
+}
 
 class Tts {
   private cache = new Map<string, AudioBuffer>();
@@ -29,7 +33,7 @@ class Tts {
     audio.duck(true);
     try {
       if (llm.status.tts && audio.ctx) {
-        const buf = await this.fetchAudio(text, opts.npc);
+        const buf = await this.fetchAudio(text, opts);
         if (buf) { await this.playBuffer(buf, rate, opts.onAmp); return; }
       }
       if ('speechSynthesis' in window) {
@@ -43,16 +47,17 @@ class Tts {
     }
   }
 
-  private async fetchAudio(text: string, npc?: NpcSheet): Promise<AudioBuffer | null> {
+  private async fetchAudio(text: string, opts: SpeakOptions): Promise<AudioBuffer | null> {
+    const npc = opts.npc;
     const pack = getPack();
     const voice = npc ? (pack.id === 'ar-dz' ? npc.voice.azureDz : npc.voice.azureMsa) : undefined;
-    const key = `${pack.id}|${voice}|${text}`;
+    const key = `${pack.id}|${voice ?? opts.gender ?? "m"}|${text}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
     try {
       const r = await fetch('/api/tts', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, lang: pack.ttsLocale, voice, gender: npc?.voice.gender ?? 'm', pitch: npc?.voice.pitch ?? 1 }),
+        body: JSON.stringify({ text, lang: pack.ttsLocale, voice, gender: npc?.voice.gender ?? opts.gender ?? 'm', pitch: npc?.voice.pitch ?? opts.pitch ?? 1 }),
       });
       if (!r.ok) return null;
       const buf = await audio.ctx!.decodeAudioData(await r.arrayBuffer());
@@ -102,14 +107,14 @@ class Tts {
 
   private browserSpeak(text: string, rate: number, opts: SpeakOptions): Promise<boolean> {
     const pack = getPack();
-    const voice = this.pickVoice(pack.ttsLocale, opts.npc?.voice.gender ?? 'm');
+    const voice = this.pickVoice(pack.ttsLocale, opts.npc?.voice.gender ?? opts.gender ?? 'm');
     if (!voice) return Promise.resolve(false);
     return new Promise((res) => {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = voice;
       u.lang = voice.lang;
       u.rate = Math.max(0.5, Math.min(1.5, rate * 0.95));
-      u.pitch = opts.npc?.voice.pitch ?? 1;
+      u.pitch = opts.npc?.voice.pitch ?? opts.pitch ?? 1;
       u.volume = getState().settings.voiceVolume;
       let alive = true;
       const pulse = () => { if (!alive) return; opts.onAmp?.(0.35 + Math.abs(Math.sin(performance.now() / 90)) * 0.5); requestAnimationFrame(pulse); };

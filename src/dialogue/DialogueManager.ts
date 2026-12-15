@@ -4,7 +4,7 @@
  * backend, sinon scripté) → validation des actions → application (argent, objets,
  * trajets, amitié, vocabulaire) → événements de quête → voix du PNJ synchronisée
  * (lunettes, gestes) → sous-titres et retours pédagogiques.
- * Gère aussi les interpellations de passants anonymes.
+ * Gère aussi les conversations sociales avec les passants (scènes à plusieurs échanges).
  */
 import * as THREE from 'three';
 import type { NpcReply, Triple, Intent, Emotion } from '../data/schemas';
@@ -24,6 +24,10 @@ import { tts } from '../speech/Tts';
 import { scorePronunciation, type WordScore } from '../speech/Pronunciation';
 import { skeleton, similarity, fill, pick, normalize } from '../language/util';
 import type { Input } from '../core/Input';
+import type { SocialScene, SocialStep } from '../language/types';
+import type { Talker } from '../ai/Crowd';
+import type { Character } from '../entities/CharacterBuilder';
+import { awardBadge } from '../state/progression';
 
 export interface DialogueView {
   open(info: { name: string; nameAr: string; role: string; ambient?: boolean }): void;
@@ -46,12 +50,23 @@ export interface DialogueHooks {
   onRedirect(locationId: string): void;
 }
 
-interface Ambient { index: number; tries: number; pos: THREE.Vector3 }
+/** Conversation sociale en cours avec un passant. */
+interface Social {
+  scene: SocialScene;
+  step: number;
+  tries: number;
+  pos: THREE.Vector3;
+  name: Triple;
+  female: boolean;
+  character: Character | null;
+  /** Nombre d'échanges réussis (pour l'XP et les statistiques). */
+  wins: number;
+}
 
 export class DialogueManager {
   npc: Npc | null = null;
   session: Session | null = null;
-  ambient: Ambient | null = null;
+  social: Social | null = null;
   private brain = new ScriptedBrain();
   private busy = false;
   /** Phrase dite/écrite pendant que le PNJ parlait encore : traitée dès qu'il a fini (jamais perdue). */
@@ -75,7 +90,7 @@ export class DialogueManager {
     });
   }
 
-  get isOpen(): boolean { return !!this.npc || !!this.ambient; }
+  get isOpen(): boolean { return !!this.npc || !!this.social; }
 
   // ------------------------------------------------------------------ ouverture / fermeture
 
@@ -108,20 +123,75 @@ export class DialogueManager {
     this.refreshSuggestions();
   }
 
-  /** Interpellation par un passant anonyme. */
-  openAmbient(index: number, at: THREE.Vector3): void {
-    if (this.isOpen) return;
-    const pack = getPack();
-    const a = pack.ambient[index];
+  /** Un passant interpelle le joueur : phrase du pack « ambient » transformée en scène d'un échange. */
+  openAmbient(index: number, at: THREE.Vector3, talker: Talker | null = null): void {
+    const a = getPack().ambient[index];
     if (!a) return;
-    this.ambient = { index, tries: 0, pos: at.clone() };
+    const scene: SocialScene = {
+      id: `ambient:${index}`, titleFr: 'Interpellation', level: 'A1',
+      steps: [{ say: a.prompt, expect: [a.expect], ok: a.reply, model: a.expect === 'ask_time' ? undefined : pick(getPack().help[a.expect]) }],
+    };
+    this.openSocial(scene, at, talker);
+  }
+
+  /** Conversation sociale avec un passant ou un membre de groupe. */
+  openSocial(scene: SocialScene, at: THREE.Vector3, talker: Talker | null): void {
+    if (this.isOpen || !scene.steps.length) return;
+    const fallbackName = { ar: 'واحد من الحومة', tr: 'wa7ed men l7ouma', fr: 'Un passant' };
+    this.social = {
+      scene, step: 0, tries: 0, pos: at.clone(), wins: 0,
+      name: talker?.person.name ?? fallbackName, female: talker?.person.female ?? false, character: talker?.c ?? null,
+    };
     this.usedHelp = false;
     this.model = null;
+    this.log = [];
     this.hooks.onOpen(null, at);
-    this.view.open({ name: 'Un passant', nameAr: 'واحد من الحومة', role: 'Passant', ambient: true });
-    this.view.npcLine(a.prompt, { emotion: 'neutral', words: wordsInText(a.prompt.ar) });
-    this.view.suggestions((pack.help[a.expect] ?? []).slice(0, 2).map((l) => fill(l, { name: getState().profile.name, place: pack.locations.post, item: '' })));
-    void tts.speak(a.prompt.ar, {});
+    const who = talker ? talker.person.name : fallbackName;
+    this.view.open({ name: who.fr, nameAr: who.ar, role: `${talker?.person.kid ? 'Enfant du quartier' : 'Habitant·e du quartier'} · ${scene.titleFr}`, ambient: true });
+    bus.emit('sfx', { name: 'open' });
+    void this.socialSay(this.socialStep()!.say, 'happy', true);
+  }
+
+  private socialStep(): SocialStep | null {
+    return this.social ? this.social.scene.steps[this.social.step] ?? null : null;
+  }
+
+  /** Réponse modèle de l'étape sociale (l'heure réelle du jeu pour « quelle heure est-il ? »). */
+  private socialModel(st: SocialStep): Triple | null {
+    const pack = getPack();
+    const name = getState().profile.name || 'Sami';
+    if (st.model) return fill(st.model, { name, self: this.social?.name.ar });
+    if (st.expect !== 'any' && st.expect.includes('ask_time')) {
+      const c = getState().clock % 1440;
+      return pack.time(Math.floor(c / 60), Math.floor((c % 60) / 5) * 5);
+    }
+    const first = st.expect === 'any' ? null : st.expect[0];
+    return first ? pick(pack.help[first]) ?? null : null;
+  }
+
+  private socialSuggest(): void {
+    const st = this.socialStep();
+    const help = getState().settings.helpLevel;
+    const m = st ? this.socialModel(st) : null;
+    this.view.suggestions(help === 'immersion' || !m ? [] : [m]);
+  }
+
+  /** Le passant parle (sous-titres, voix genrée, gestes). */
+  private async socialSay(line: Triple, emotion: Emotion, suggest = false, rate = 1): Promise<void> {
+    const so = this.social;
+    if (!so) return;
+    const self = so.name;
+    const l = fill(line, { name: getState().profile.name || '', self: self.ar });
+    // les gabarits {self} en translittération / traduction prennent le prénom latin
+    l.tr = l.tr.split(self.ar).join(self.tr);
+    l.fr = l.fr.split(self.ar).join(self.fr);
+    this.log.push({ who: 'npc', ...l });
+    this.view.npcLine(l, { emotion, words: wordsInText(l.ar) });
+    if (suggest) this.socialSuggest();
+    const c = so.character;
+    if (c) { c.setEmotion(emotion); if (emotion === 'happy' || emotion === 'laugh') c.playOnce('nod'); }
+    if (this.skipVoice) return;
+    await tts.speak(l.ar, { gender: so.female ? 'f' : 'm', pitch: so.female ? 1.1 : 0.95, rate, onAmp: (a) => { if (c) c.voiceAmp = a; } });
   }
 
   close(): void {
@@ -137,9 +207,14 @@ export class DialogueManager {
       if (this.log.length) setState((s) => ({ dialogueLog: [{ npcId: npc.id, t: s.clock, lines: this.log.slice(-30) }, ...s.dialogueLog].slice(0, 50) }));
       bus.emit('dialogue:close', { npcId: npc.id });
     }
+    const so = this.social;
+    if (so) {
+      if (this.log.length) setState((s) => ({ dialogueLog: [{ npcId: `passant:${so.name.fr}`, t: s.clock, lines: this.log.slice(-30) }, ...s.dialogueLog].slice(0, 50) }));
+      if (so.character) { so.character.voiceAmp = 0; so.character.setEmotion('neutral', false); }
+    }
     this.npc = null;
     this.session = null;
-    this.ambient = null;
+    this.social = null;
     this.view.close();
     this.hooks.onClose();
     bus.emit('sfx', { name: 'close' });
@@ -199,9 +274,9 @@ export class DialogueManager {
     if (!this.isOpen) return;
     this.usedHelp = true;
     setState((s) => ({ stats: { ...s.stats, helpUsed: s.stats.helpUsed + 1 } }));
-    if (this.ambient) {
-      const a = getPack().ambient[this.ambient.index];
-      const l = pick(getPack().help[a.expect]);
+    if (this.social) {
+      const st = this.socialStep();
+      const l = st ? this.socialModel(st) : null;
       if (l) { this.model = l; this.view.hint(l); }
       return;
     }
@@ -216,10 +291,15 @@ export class DialogueManager {
   /** Répéter (éventuellement lentement) la dernière réplique du PNJ. */
   repeat(slow: boolean): void {
     const last = this.session?.lastReply;
-    const text = last?.npc_reply_target ?? (this.ambient ? getPack().ambient[this.ambient.index].prompt.ar : null);
+    if (this.social) {
+      const st = this.socialStep();
+      if (st) { this.skipVoice = false; void this.socialSay(st.say, 'neutral', false, slow ? 0.7 : 1); }
+      addSkill('listening', 0.5);
+      return;
+    }
+    const text = last?.npc_reply_target ?? null;
     if (!text) return;
     if (this.npc) void this.voice(text, slow ? 0.7 : 1);
-    else void tts.speak(text, { rate: slow ? 0.7 : 1 });
     addSkill('listening', 0.5);
   }
 
@@ -232,7 +312,11 @@ export class DialogueManager {
       return;
     }
     this.skipVoice = false;
-    if (this.ambient) { this.ambientAnswer(text, meta.typed); return; }
+    if (this.social) {
+      this.busy = true;
+      try { await this.socialAnswer(text, meta); } finally { this.afterTurn(); }
+      return;
+    }
     if (!this.npc || !this.session) return;
     this.busy = true;
     const pack = getPack();
@@ -352,12 +436,17 @@ export class DialogueManager {
       this.refreshSuggestions(reply.suggested_replies);
       if (this.endAfter) setTimeout(() => this.close(), 900);
     } finally {
-      this.busy = false;
-      this.view.thinking(false);
-      const next = this.pending;
-      this.pending = null;
-      if (next && this.isOpen) void this.playerSays(next.text, next.meta);
+      this.afterTurn();
     }
+  }
+
+  /** Fin d'un tour : libère et traite une phrase dite pendant que l'interlocuteur parlait. */
+  private afterTurn(): void {
+    this.busy = false;
+    this.view.thinking(false);
+    const next = this.pending;
+    this.pending = null;
+    if (next && this.isOpen) void this.playerSays(next.text, next.meta);
   }
 
   // ------------------------------------------------------------------ voix et gestes du PNJ
@@ -397,30 +486,77 @@ export class DialogueManager {
 
   // ------------------------------------------------------------------ passants
 
-  private ambientAnswer(text: string, typed: boolean): void {
-    const amb = this.ambient!;
+  /** Réponse du joueur dans une conversation sociale : on avance quoi qu'il arrive (jamais de blocage). */
+  private async socialAnswer(text: string, meta: { typed: boolean; confidence?: number }): Promise<void> {
+    const so = this.social!;
+    const st = this.socialStep();
+    if (!st) return;
     const pack = getPack();
-    const a = pack.ambient[amb.index];
+    const model = this.model ?? this.socialModel(st);
+    const pron = !meta.typed && model ? scorePronunciation(model, text, meta.confidence ?? 0.8) : null;
+    this.view.playerLine(text, pron?.words);
+    this.log.push({ who: 'player', ar: text });
     const parsed = parse(text, pack, { playerName: getState().profile.name });
-    this.view.playerLine(text);
-    const ok = parsed.intents.includes(a.expect) || (a.expect === 'ask_time' && parsed.numbers.length > 0) || (a.expect === 'ask_direction' && (parsed.location !== null || parsed.primary === 'ask_direction'));
-    if (ok || amb.tries >= 1) {
-      const line = ok ? a.reply : pick(pack.generic.thanksReply)!;
-      this.view.npcLine(line, { emotion: ok ? 'happy' : 'neutral', words: wordsInText(line.ar) });
-      void tts.speak(line.ar, {});
-      if (ok) { addXp(typed ? 4 : 10, 'Réponse à un passant'); registerCombo(!typed); bus.emit('sfx', { name: 'success' }); addSkill('listening', 1); }
-      setTimeout(() => this.close(), 2600);
+    const words = normalize(text).split(/\s+/).filter(Boolean);
+    let ok: boolean;
+    if (st.expect === 'any') ok = words.length >= 2 || (words.length === 1 && words[0].length >= 3);
+    else ok = st.expect.some((e) => parsed.intents.includes(e))
+      || (st.expect.includes('ask_time') && parsed.numbers.length > 0)
+      || (st.expect.includes('ask_direction') && parsed.location !== null)
+      || (st.expect.includes('introduce_self') && !!parsed.name);
+    bus.emit('dialogue:intent', { npcId: `passant:${so.scene.id}`, intent: parsed.primary, playerText: text, usedHelp: this.usedHelp });
+
+    if (!ok && so.tries < 1) {
+      so.tries++;
+      registerCombo(false);
+      const simp = pick(pack.generic.simplify);
+      if (model) { this.model = model; this.view.hint(model); }
+      this.view.feedback({ score: pron ? pron.score : null, errors: ['Réponse pas encore comprise : essaie la phrase modèle.'], correction: model?.ar ?? '', word: null, understood: false });
+      if (simp && model) await this.socialSay(fill(simp, { hint: model.ar }), 'thinking', false, 0.85);
       return;
     }
-    amb.tries++;
-    const hint = pick(pack.help[a.expect]);
-    const simp = pick(pack.generic.simplify);
-    if (hint && simp) {
-      const l = fill(simp, { hint: hint.ar });
-      this.view.npcLine(l, { emotion: 'thinking', words: [] });
-      this.view.hint(hint);
-      void tts.speak(l.ar, { rate: 0.85 });
+
+    // réaction : bonne réponse, réponse « non », ou le passant enchaîne gentiment
+    const saidNo = parsed.intents.includes('no') && !parsed.intents.includes('yes');
+    const reaction = ok ? (saidNo && st.okNo ? st.okNo : st.ok) : pick(pack.socialSkip) ?? st.ok;
+    if (ok) {
+      so.wins++;
+      const xp = (meta.typed ? 4 : 10) - (this.usedHelp ? 2 : 0) + (pron && pron.score >= 0.8 ? 4 : 0);
+      addXp(Math.max(2, xp), 'Conversation avec un passant');
+      addSkill(meta.typed ? 'vocabulary' : 'speaking', meta.typed ? 0.5 : 1);
+      addSkill('listening', 0.5);
+      const combo = registerCombo(!meta.typed && !this.usedHelp);
+      if (combo >= 3) bus.emit('fx:celebrate', { big: false });
+      bus.emit('sfx', { name: 'success' });
+      // un mot nouveau de la phrase modèle rejoint le carnet
+      const fresh = model ? wordsInText(model.ar).find((w) => !(w in getState().vocab)) : undefined;
+      if (fresh) learnWord(fresh, true);
     }
+    this.view.feedback({
+      score: pron ? pron.score : null, errors: [], correction: ok ? '' : model?.ar ?? '',
+      word: null, understood: ok,
+    });
+    this.model = null;
+    this.usedHelp = false;
+    await this.socialSay(reaction, ok ? 'happy' : 'neutral');
+    if (this.social !== so) return;
+
+    so.step++;
+    so.tries = 0;
+    const next = this.socialStep();
+    if (next) { await this.socialSay(next.say, 'happy', true); return; }
+
+    // fin de la rencontre
+    const bye = pick(pack.socialBye);
+    this.view.suggestions([]);
+    const n = (getState().stats.encounters ?? 0) + 1;
+    setState((s) => ({ stats: { ...s.stats, encounters: n } }));
+    if (so.wins === so.scene.steps.length && so.scene.steps.length > 1) addXp(8, 'Rencontre réussie');
+    if (n === 5) awardBadge('sociable', 'Sociable : 5 rencontres dans le quartier');
+    if (n === 20) awardBadge('papillon', 'Papillon social : 20 rencontres');
+    if (bye) await this.socialSay(bye, 'happy');
+    so.character?.playOnce('wave');
+    setTimeout(() => { if (this.social === so) this.close(); }, 1200);
   }
 
   // ------------------------------------------------------------------ utilitaires

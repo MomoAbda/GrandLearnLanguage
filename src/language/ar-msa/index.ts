@@ -5,6 +5,7 @@
 import type { LanguagePack } from '../types';
 import type { Triple } from '../../data/schemas';
 import { t } from '../util';
+import { SOCIAL_MSA, SOCIAL_BYE_MSA, SOCIAL_SKIP_MSA } from './social';
 import { VOCAB_MSA } from './vocab';
 import { NPC_LINES_MSA, QUEST_LINES_MSA, PHONE_MSA, AMBIENT_MSA, CHATTER_MSA, SIGNS_MSA, CULTURE_MSA, ROLE_LABEL_MSA } from './content';
 
@@ -133,7 +134,7 @@ export const arMsa: LanguagePack = {
   },
   intents: {
     greet: ['السلام', 'سلام', 'صباح الخير', 'صباح النور', 'مساء الخير', 'اهلا', 'مرحبا', 'salam', 'sabah', 'masa', 'ahlan', 'marhaban', 'bonjour'],
-    how_are_you: ['كيف حالك', 'كيف الحال', 'كيف انت', 'kayfa haluk', 'kayfa al hal', 'kaifa', 'kayfa', 'ca va'],
+    how_are_you: ['كيف حالك', 'كيف الحال', 'كيف انت', 'kayfa haluk', 'kayfa al hal', 'kaifa', 'kayfa', 'ca va', 'بخير', 'الحمد لله', 'bikhayr', 'bi khayr', 'alhamdulillah', 'al hamdu lillah', 'bien'],
     introduce_self: ['اسمي', 'انا اسمي', 'ismi', 'ana ismi', 'je m appelle', 'انا جديد', 'انا جديده', 'ana jadid', 'وصلت حديثا'],
     ask_price: ['بكم', 'كم الثمن', 'كم السعر', 'كم ثمن', 'ما ثمن', 'ما سعر', 'bikam', 'kam', 'thaman', 'sir', 'combien', 'prix'],
     order: ['اريد', 'اعطني', 'اعطيني', 'من فضلك', 'لو سمحت', 'اشتري', 'urid', 'uridu', 'atini', 'min fadlik', 'law samaht', 'je veux', 'je voudrais'],
@@ -277,6 +278,9 @@ export const arMsa: LanguagePack = {
   quests: QUEST_LINES_MSA,
   phone: PHONE_MSA,
   ambient: AMBIENT_MSA,
+  social: SOCIAL_MSA,
+  socialBye: SOCIAL_BYE_MSA,
+  socialSkip: SOCIAL_SKIP_MSA,
   chatter: CHATTER_MSA,
   signs: SIGNS_MSA,
   culture: CULTURE_MSA,

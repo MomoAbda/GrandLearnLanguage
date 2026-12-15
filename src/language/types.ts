@@ -38,6 +38,30 @@ export type GenericKey =
   | 'redirect' | 'haggleOk' | 'haggleNo' | 'introReply' | 'askName' | 'askNew' | 'whatElse'
   | 'outOfStock' | 'rideOk' | 'stopHere' | 'closed' | 'footballReply';
 
+/** Une étape de conversation sociale avec un passant (il parle, le joueur répond). */
+export interface SocialStep {
+  /** Ce que dit le passant. Gabarits : {name} (prénom du joueur), {self} (prénom du passant). */
+  say: Triple;
+  /** Intentions acceptées comme réponse, ou 'any' (question ouverte : toute réponse compte). */
+  expect: Intent[] | 'any';
+  /** Réaction si la réponse convient. */
+  ok: Triple;
+  /** Réaction si le joueur répond « non » (questions oui/non). */
+  okNo?: Triple;
+  /** Réponse modèle (bouton Aide, suggestion). Absente pour ask_time : l'heure réelle du jeu est proposée. */
+  model?: Triple;
+}
+
+/** Scène sociale : mini-conversation de 1 à 3 échanges, niveau CECRL indicatif. */
+export interface SocialScene {
+  id: string;
+  titleFr: string;
+  level: 'A1' | 'A2' | 'B1';
+  /** 'group' : convient aussi quand on rejoint un groupe qui discute. */
+  group?: boolean;
+  steps: SocialStep[];
+}
+
 export interface CultureNote { id: string; title: string; body: string; examples: Triple[] }
 
 export interface LanguagePack {
@@ -80,6 +104,12 @@ export interface LanguagePack {
   phone: Record<string, Triple>;
   /** Interpellations de piétons anonymes. */
   ambient: { prompt: Triple; expect: Intent; reply: Triple }[];
+  /** Conversations sociales avec les passants et les groupes. */
+  social: SocialScene[];
+  /** Formules pour prendre congé à la fin d'une rencontre. */
+  socialBye: Triple[];
+  /** Le passant passe à la suite quand le joueur bloque (jamais de blocage). */
+  socialSkip: Triple[];
   /** Bribes de conversation lointaines (sous-titrées en loupe). */
   chatter: Triple[];
   /** Textes d'environnement : enseignes, panneaux, menus, graffitis. */

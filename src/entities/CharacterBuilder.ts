@@ -703,12 +703,17 @@ const FRAMES = ['#111111', '#6b3f1f', '#c9a227', '#b0306a', '#1f5fa8', '#e23b5a'
 const LENSES = ['#e8f4ff', '#dff7e8', '#fff1d6', '#202830', '#3a2a1a', '#ffe3f0', '#e0e8ff'];
 
 export function randomAppearance(rand: () => number, kind: 'adult' | 'kid' | 'elder' = 'adult'): Appearance {
+  return randomLook(rand, kind).appearance;
+}
+
+/** Apparence aléatoire + genre (pour la voix et le prénom des passants). */
+export function randomLook(rand: () => number, kind: 'adult' | 'kid' | 'elder' = 'adult'): { appearance: Appearance; female: boolean } {
   const p = <T,>(arr: readonly T[]) => arr[Math.floor(rand() * arr.length)];
   const female = rand() < 0.5;
   const height = kind === 'kid' ? 0.6 + rand() * 0.15 : (female ? 0.92 : 0.98) + rand() * 0.1 - (kind === 'elder' ? 0.04 : 0);
   const top = female ? p(['blouse', 'jacket', 'tshirt', 'djellaba', 'shirt', 'hoodie'] as const) : p(['tshirt', 'shirt', 'jacket', 'hoodie', 'football', 'gandoura', 'suit'] as const);
   const headwear = female ? p(['none', 'hijab', 'hijab', 'headscarf', 'none'] as const) : p(['none', 'none', 'cap', kind === 'elder' ? 'chechia' : 'none', 'beret'] as const);
-  return {
+  const appearance: Appearance = {
     body: p(['slim', 'average', 'average', 'stocky'] as const),
     height,
     skin: p(SKINS),
@@ -723,4 +728,5 @@ export function randomAppearance(rand: () => number, kind: 'adult' | 'kid' | 'el
     shoes: p(['#2a2420', '#f4f4f4', '#5a3b22', '#1f1f22', '#8a2f3d']),
     glasses: { style: p(GLASSES_STYLES), frame: p(FRAMES), lens: p(LENSES) },
   };
+  return { appearance, female };
 }

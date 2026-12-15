@@ -6,7 +6,8 @@
  */
 import * as THREE from 'three';
 import { buildSidewalkGraph, PLACEMENT_BY_ID, type NavNode, GRID } from '../world/CityLayout';
-import { Character, randomAppearance } from '../entities/CharacterBuilder';
+import { Character, randomLook } from '../entities/CharacterBuilder';
+import { randomName, type Person } from '../data/people';
 import { rng } from '../world/GeoUtils';
 import { bus } from '../core/EventBus';
 import { getPack } from '../language/registry';
@@ -24,9 +25,13 @@ interface Ped {
   offset: THREE.Vector3;
   hold: number;
   waiting: boolean;
+  person: Person;
 }
 
-interface Group { members: Character[]; center: THREE.Vector3; cd: number }
+interface Group { members: Character[]; persons: Person[]; center: THREE.Vector3; cd: number }
+
+/** Quelqu'un à qui parler : passant ou membre d'un groupe. */
+export interface Talker { c: Character; person: Person; group: boolean }
 
 export class Crowd {
   nodes: NavNode[] = buildSidewalkGraph();
@@ -51,9 +56,12 @@ export class Crowd {
     for (const center of centers) {
       const n = 2 + Math.floor(this.rand() * 2);
       const members: Character[] = [];
+      const persons: Person[] = [];
       for (let i = 0; i < n; i++) {
         const kind = this.rand() < 0.2 ? 'elder' : this.rand() < 0.15 ? 'kid' : 'adult';
-        const c = new Character(randomAppearance(this.rand, kind), { shadows: true });
+        const look = randomLook(this.rand, kind);
+        persons.push({ name: randomName(this.rand, look.female), female: look.female, kid: kind === 'kid' });
+        const c = new Character(look.appearance, { shadows: true });
         const a = (i / n) * Math.PI * 2;
         c.root.position.set(center.x + Math.cos(a) * 0.8, 0, center.z + Math.sin(a) * 0.8);
         c.root.rotation.y = Math.atan2(center.x - c.root.position.x, center.z - c.root.position.z);
@@ -61,7 +69,7 @@ export class Crowd {
         this.scene.add(c.root);
         members.push(c);
       }
-      this.groups.push({ members, center, cd: this.rand() * 10 });
+      this.groups.push({ members, persons, center, cd: this.rand() * 10 });
     }
   }
 
@@ -72,12 +80,14 @@ export class Crowd {
       const from = this.nodes[Math.floor(this.rand() * this.nodes.length)];
       const to = this.nodes[from.links[Math.floor(this.rand() * from.links.length)]];
       const kind = this.rand() < 0.15 ? 'elder' : this.rand() < 0.12 ? 'kid' : 'adult';
-      const c = new Character(randomAppearance(this.rand, kind), { shadows: i < 16 });
+      const look = randomLook(this.rand, kind);
+      const c = new Character(look.appearance, { shadows: i < 16 });
       c.play('walk', 0.01);
       this.scene.add(c.root);
       const p: Ped = {
         c, from, to, prev: -1, t: this.rand(), len: Math.hypot(to.x - from.x, to.z - from.z), speed: kind === 'elder' ? 0.9 : kind === 'kid' ? 1.5 : 1.15 + this.rand() * 0.35,
         offset: new THREE.Vector3((this.rand() - 0.5) * 1.6, 0, (this.rand() - 0.5) * 1.6), hold: 0, waiting: false,
+        person: { name: randomName(this.rand, look.female), female: look.female, kid: kind === 'kid' },
       };
       this.peds.push(p);
     }
@@ -193,6 +203,40 @@ export class Crowd {
         this.ambientCd = 70 + this.rand() * 60;
       } else this.ambientCd = 3;
     }
+  }
+
+  /** Passant ou membre de groupe le plus proche (pour engager la conversation avec E). */
+  nearestTalker(p: THREE.Vector3, max = 2.4): Talker | null {
+    let best: Talker | null = null, bd = max;
+    for (const ped of this.peds) {
+      if (!ped.c.root.visible) continue;
+      const d = ped.c.root.position.distanceTo(p);
+      if (d < bd) { bd = d; best = { c: ped.c, person: ped.person, group: false }; }
+    }
+    for (const g of this.groups) {
+      g.members.forEach((m, i) => {
+        if (!m.root.visible) return;
+        const d = m.root.position.distanceTo(p);
+        if (d < bd) { bd = d; best = { c: m, person: g.persons[i], group: true }; }
+      });
+    }
+    return best;
+  }
+
+  /** Passant le plus proche d'un point (celui qui vient d'interpeller le joueur). */
+  talkerAt(x: number, z: number): Talker | null {
+    let best: Talker | null = null, bd = 3;
+    for (const ped of this.peds) {
+      const d = Math.hypot(ped.c.root.position.x - x, ped.c.root.position.z - z);
+      if (d < bd) { bd = d; best = { c: ped.c, person: ped.person, group: false }; }
+    }
+    return best;
+  }
+
+  /** Immobilise ce personnage face au joueur pendant la conversation. */
+  hold(c: Character, seconds: number): void {
+    const ped = this.peds.find((p) => p.c === c);
+    if (ped) { ped.hold = seconds; ped.c.play('idle', 0.3); }
   }
 
   /** Relâche le passant qui a interpellé le joueur. */

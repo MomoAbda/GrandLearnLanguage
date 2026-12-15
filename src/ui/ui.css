@@ -92,7 +92,7 @@ button { font-family: inherit; font-size: 1em; cursor: pointer; }
 
 /* ------------------------------------------------------------ dialogue */
 .dialogue { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(880px, 96vw); display: flex; flex-direction: column; gap: 8px; }
-.dlg-head { display: flex; align-items: baseline; gap: 10px; padding: 0 6px; }
+.dlg-head { display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 14px; background: var(--bg-soft); border-radius: 12px; }
 .dlg-head .name { font-weight: 800; font-size: 1.1em; color: var(--gold); }
 .dlg-head .ar { font-size: 1.15em; }
 .dlg-head .role { opacity: .7; font-size: .85em; }

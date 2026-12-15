@@ -5,6 +5,7 @@
 import type { LanguagePack } from '../types';
 import type { Triple } from '../../data/schemas';
 import { t } from '../util';
+import { SOCIAL_DZ, SOCIAL_BYE_DZ, SOCIAL_SKIP_DZ } from './social';
 import { VOCAB_DZ } from './vocab';
 import { NPC_LINES_DZ, QUEST_LINES_DZ, PHONE_DZ, AMBIENT_DZ, CHATTER_DZ, SIGNS_DZ, CULTURE_DZ, ROLE_LABEL_DZ } from './content';
 
@@ -115,7 +116,7 @@ export const arDz: LanguagePack = {
   },
   intents: {
     greet: ['السلام', 'سلام', 'صباح الخير', 'صباح النور', 'مسا الخير', 'اهلا', 'salam', 'slm', 'sbah', 'msa lkhir', 'bonjour', 'bonsoir', 'ahlan', 'salut', 'cc', 'coucou'],
-    how_are_you: ['واش راك', 'واش راكي', 'لاباس', 'كي راك', 'كيراك', 'واش حوالك', 'wesh rak', 'wech rak', 'wesh raki', 'labas', 'kirak', 'ki rak', 'ca va', 'cava', 'wesh 7walek', 'lahwal'],
+    how_are_you: ['واش راك', 'واش راكي', 'لاباس', 'كي راك', 'كيراك', 'واش حوالك', 'wesh rak', 'wech rak', 'wesh raki', 'labas', 'kirak', 'ki rak', 'ca va', 'cava', 'wesh 7walek', 'lahwal', 'الحمد لله', 'لاباس عليا', 'مليح', 'hamdoulah', 'hamdoullah', 'el hamdoulillah', 'mli7', 'bien'],
     introduce_self: ['اسمي', 'سميتي', 'انا اسمي', 'ismi', 'esmi', 'smiti', 'je m appelle', 'moi c est', 'ana jdid', 'انا جديد', 'انا جديدة', 'ana jdida', 'jit jdid', 'جيت جديد'],
     ask_price: ['بشحال', 'شحال', 'قداش', 'السومة', 'b chhal', 'chhal', 'bchhal', 'kadash', '9adash', 'gadash', 'combien', 'prix', 'souma'],
     order: ['عطيني', 'اعطيني', 'نحب', 'حاب', 'نشري', 'جيبلي', 'ديرلي', '3tini', 'a3tini', 'atini', 'nheb', 'n7eb', 'hab', '7ab', 'nechri', 'jibli', 'dirli', 'je veux', 'donne moi', 'donnez moi', 'je voudrais', 'b9it'],
@@ -255,6 +256,9 @@ export const arDz: LanguagePack = {
   quests: QUEST_LINES_DZ,
   phone: PHONE_DZ,
   ambient: AMBIENT_DZ,
+  social: SOCIAL_DZ,
+  socialBye: SOCIAL_BYE_DZ,
+  socialSkip: SOCIAL_SKIP_DZ,
   chatter: CHATTER_DZ,
   signs: SIGNS_DZ,
   culture: CULTURE_DZ,
