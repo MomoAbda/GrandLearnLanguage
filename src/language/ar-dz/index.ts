@@ -6,6 +6,7 @@ import type { LanguagePack } from '../types';
 import type { Triple } from '../../data/schemas';
 import { t } from '../util';
 import { SOCIAL_DZ, SOCIAL_BYE_DZ, SOCIAL_SKIP_DZ } from './social';
+import { VENDORS_DZ, SHOP_SIGNS_DZ } from './vendors';
 import { VOCAB_DZ } from './vocab';
 import { NPC_LINES_DZ, QUEST_LINES_DZ, PHONE_DZ, AMBIENT_DZ, CHATTER_DZ, SIGNS_DZ, CULTURE_DZ, ROLE_LABEL_DZ } from './content';
 
@@ -256,11 +257,11 @@ export const arDz: LanguagePack = {
   quests: QUEST_LINES_DZ,
   phone: PHONE_DZ,
   ambient: AMBIENT_DZ,
-  social: SOCIAL_DZ,
+  social: [...SOCIAL_DZ, ...VENDORS_DZ],
   socialBye: SOCIAL_BYE_DZ,
   socialSkip: SOCIAL_SKIP_DZ,
   chatter: CHATTER_DZ,
-  signs: SIGNS_DZ,
+  signs: { ...SIGNS_DZ, ...SHOP_SIGNS_DZ },
   culture: CULTURE_DZ,
   roleLabels: ROLE_LABEL_DZ,
 };

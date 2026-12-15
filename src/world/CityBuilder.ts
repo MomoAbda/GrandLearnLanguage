@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GRID, ROAD_LINES, blockCenter, HERO_PLACEMENTS, type HeroPlacement, streetSignKey } from './CityLayout';
 import { MAT, WALL_COLORS } from './Materials';
 import { Batch, facadeBox, paint, place, rng } from './GeoUtils';
-import { decorateFacade, type FacadeBatches } from './FacadeDetails';
+import { decorateFacade, SHOP_COLORS, type FacadeBatches, type ShopFront } from './FacadeDetails';
 import { PropSet } from './Props';
 import { physics } from '../core/Physics';
 import { signTexture, graffitiTexture, labelTexture } from './Textures';
@@ -27,6 +27,11 @@ export class CityBuilder {
   props = new PropSet();
   /** Points d'apparition de chats/pigeons (cours, places). */
   animalSpots: THREE.Vector3[] = [];
+  /** Boutiques générées dans les rez-de-chaussée (enseigne + place du commerçant). */
+  shopFronts: ShopFront[] = [];
+  private shopSignMats = new Map<string, THREE.MeshStandardMaterial>();
+  /** Toutes les enseignes de boutique (pour la loupe ; une seule par type est régénérée). */
+  shopSigns: SignInfo[] = [];
   /** Emplacement du bateau/mobilier dynamique etc. */
   private rand = rng(1962);
 
@@ -398,7 +403,8 @@ export class CityBuilder {
         if (!onStreet) continue;
         const fw = nx !== 0 ? d : w;
         const off = (nx !== 0 ? w : d) / 2;
-        decorateFacade(details, drand, x + nx * off, z + nz * off, nx, nz, fw, h, shop && (face ? face[0] === nx && face[1] === nz : true));
+        const front = decorateFacade(details, drand, x + nx * off, z + nz * off, nx, nz, fw, h, shop && (face ? face[0] === nx && face[1] === nz : true));
+        if (front) this.addShopSign(front, chunk);
       }
       return true;
     };
@@ -619,6 +625,26 @@ export class CityBuilder {
     }
   }
 
+  /** Enseigne d'une boutique : un matériau partagé par type (une seule texture à régénérer). */
+  private addShopSign(f: ShopFront, parent: THREE.Object3D): void {
+    const key = `shop_${f.type}`;
+    let mat = this.shopSignMats.get(key);
+    const first = !mat;
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({ roughness: 0.55, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.05 });
+      this.shopSignMats.set(key, mat);
+    }
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(f.signW, f.signW / 4.2), mat);
+    mesh.position.copy(f.sign);
+    mesh.rotation.y = f.rot;
+    mesh.userData.signKey = key;
+    mesh.userData.shopColor = SHOP_COLORS[f.type][0];
+    parent.add(mesh);
+    this.shopFronts.push(f);
+    this.shopSigns.push({ mesh, key });
+    if (first) this.signs.push({ mesh, key });
+  }
+
   /** (Re)génère les textures de toutes les enseignes dans la langue courante. */
   refreshSigns(): void {
     const pack = getPack();
@@ -630,6 +656,7 @@ export class CityBuilder {
       if (s.key.startsWith('graffiti')) mat.map = graffitiTexture(txt.ar, s.mesh.userData.graffitiColor as string);
       else if (s.key.startsWith('street')) mat.map = signTexture(txt.ar, txt.tr, { bg: '#1f4f8b', accent: '#f4efe6', w: 384, h: 128 });
       else if (s.key === 'bus_stop') mat.map = signTexture(txt.ar, txt.tr, { bg: '#2e8b57', w: 256, h: 128 });
+      else if (s.mesh.userData.shopColor) mat.map = signTexture(txt.ar, txt.fr, { bg: s.mesh.userData.shopColor as string, w: 512, h: 122 });
       else mat.map = signTexture(txt.ar, txt.fr, { bg: s.key === 'pharmacy' ? '#1f8b4c' : s.key === 'bakery' ? '#8a4b1f' : s.key === 'cafe' ? '#3a2a1f' : '#1f6f8b' });
       mat.needsUpdate = true;
     }

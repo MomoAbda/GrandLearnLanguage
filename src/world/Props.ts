@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAT } from './Materials';
 import { paint } from './GeoUtils';
+import { windSway } from './Wind';
 import { parkedCarGeometry, CAR_COLORS } from '../entities/VehicleFactory';
 import { physics } from '../core/Physics';
 
@@ -37,7 +38,7 @@ function palmParts(): PropPart[] {
   }
   return [
     { geo: g(trunk, '#8b6a45'), mat: MAT.vertexColor, shadow: true },
-    { geo: mergeGeometries(leaves)!, mat: new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }), shadow: true },
+    { geo: mergeGeometries(leaves)!, mat: windSway(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }), 'palm'), shadow: true },
   ];
 }
 
@@ -50,7 +51,7 @@ function treeParts(color = '#5d7f3a', h = 3.2): PropPart[] {
   ])!;
   return [
     { geo: g(trunk, '#6e5038'), mat: MAT.vertexColor, shadow: true },
-    { geo: crown, mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), shadow: true },
+    { geo: crown, mat: windSway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), 'tree', h > 3 ? 1 : 0.7), shadow: true },
   ];
 }
 
@@ -82,7 +83,7 @@ function binParts(): PropPart[] {
 function planterParts(): PropPart[] {
   return [
     { geo: g(new THREE.CylinderGeometry(0.45, 0.35, 0.6, 10).translate(0, 0.3, 0), '#c0643e'), mat: MAT.vertexColor, shadow: true },
-    { geo: g(new THREE.IcosahedronGeometry(0.55, 0).translate(0, 0.95, 0), '#4f7f36'), mat: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true }), shadow: true },
+    { geo: g(new THREE.IcosahedronGeometry(0.55, 0).translate(0, 0.95, 0), '#4f7f36'), mat: windSway(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true }), 'bush'), shadow: true },
   ];
 }
 

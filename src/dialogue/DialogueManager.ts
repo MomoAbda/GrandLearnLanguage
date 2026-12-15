@@ -16,7 +16,8 @@ import { llm } from '../ai/LlmClient';
 import type { NpcRequest } from '../ai/PromptBuilder';
 import { getPack } from '../language/registry';
 import { getState, setState, formatClock } from '../state/store';
-import { addItem, addMoney, addXp, addSkill, adjustFriendship, learnWord, registerCombo, wordsInText } from '../state/progression';
+import { addItem, addMoney, addXp, addSkill, adjustFriendship, canAfford, learnWord, registerCombo, wordsInText } from '../state/progression';
+import { ITEMS } from '../data/items';
 import { bus } from '../core/EventBus';
 import { quests } from '../quests/QuestEngine';
 import { stt } from '../speech/Stt';
@@ -147,7 +148,8 @@ export class DialogueManager {
     this.log = [];
     this.hooks.onOpen(null, at);
     const who = talker ? talker.person.name : fallbackName;
-    this.view.open({ name: who.fr, nameAr: who.ar, role: `${talker?.person.kid ? 'Enfant du quartier' : 'Habitant·e du quartier'} · ${scene.titleFr}`, ambient: true });
+    const role = talker?.role ?? (talker?.person.kid ? 'Enfant du quartier' : 'Habitant·e du quartier');
+    this.view.open({ name: who.fr, nameAr: who.ar, role: `${role} · ${scene.titleFr}`, ambient: true });
     bus.emit('sfx', { name: 'open' });
     void this.socialSay(this.socialStep()!.say, 'happy', true);
   }
@@ -531,6 +533,7 @@ export class DialogueManager {
       // un mot nouveau de la phrase modèle rejoint le carnet
       const fresh = model ? wordsInText(model.ar).find((w) => !(w in getState().vocab)) : undefined;
       if (fresh) learnWord(fresh, true);
+      if (st.sale) this.socialSale(st.sale);
     }
     this.view.feedback({
       score: pron ? pron.score : null, errors: [], correction: ok ? '' : model?.ar ?? '',
@@ -557,6 +560,24 @@ export class DialogueManager {
     if (bye) await this.socialSay(bye, 'happy');
     so.character?.playOnce('wave');
     setTimeout(() => { if (this.social === so) this.close(); }, 1200);
+  }
+
+  /** Achat chez un marchand : on paie le prix de base et l'objet rejoint le sac. */
+  private socialSale(itemId: string): void {
+    const def = ITEMS.find((i) => i.id === itemId);
+    if (!def) return;
+    const label = getPack().items[itemId];
+    const name = label ? `${label.fr} (${label.ar})` : itemId;
+    if (!canAfford(def.basePrice)) {
+      // jeu bienveillant : le marchand fait crédit… et le dit
+      bus.emit('notify', { text: `Pas assez de dinars : le marchand t'offre ${name} cette fois-ci !`, kind: 'info' });
+    } else {
+      addMoney(-def.basePrice);
+      bus.emit('sfx', { name: 'coin' });
+      bus.emit('notify', { text: `${def.icon} ${name} — ${def.basePrice} DA`, kind: 'money' });
+    }
+    addItem(itemId, 1);
+    addSkill('vocabulary', 0.5);
   }
 
   // ------------------------------------------------------------------ utilitaires

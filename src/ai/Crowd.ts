@@ -31,7 +31,7 @@ interface Ped {
 interface Group { members: Character[]; persons: Person[]; center: THREE.Vector3; cd: number }
 
 /** Quelqu'un à qui parler : passant ou membre d'un groupe. */
-export interface Talker { c: Character; person: Person; group: boolean }
+export interface Talker { c: Character; person: Person; group: boolean; /** Métier affiché (marchands). */ role?: string }
 
 export class Crowd {
   nodes: NavNode[] = buildSidewalkGraph();

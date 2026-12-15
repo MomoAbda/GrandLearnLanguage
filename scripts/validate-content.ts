@@ -108,6 +108,7 @@ for (const pack of PACKS) {
       if (!tripleOk(st.say) || !tripleOk(st.ok) || (st.okNo && !tripleOk(st.okNo))) err(`${w} : réplique invalide`);
       if (st.expect !== 'any') for (const e of st.expect) if (!(INTENTS as readonly string[]).includes(e)) err(`${w} : intention inconnue « ${e} »`);
       if (!st.model && !(st.expect !== 'any' && st.expect.includes('ask_time'))) err(`${w} : réponse modèle manquante`);
+      if (st.sale && (!ITEM_BY_ID[st.sale] || !pack.items[st.sale])) err(`${w} : objet vendu inconnu « ${st.sale} »`);
     }
   }
   if (!pack.socialBye.length || !pack.socialSkip.length) err(`${L} formules sociales (au revoir / encouragement) manquantes`);
@@ -125,6 +126,8 @@ if (a && b) {
   for (const k of Object.keys(b.signs)) if (!a.signs[k]) err(`[${a.id}] panneau manquant : ${k}`);
   const ids = (p: typeof a) => p.social.map((x) => `${x.id}:${x.steps.length}`).sort().join(',');
   if (ids(a) !== ids(b)) err(`Les scènes sociales diffèrent entre ${a.id} et ${b.id}`);
+  const sales = (p: typeof a) => p.social.flatMap((x) => x.steps.map((st) => `${x.id}:${st.sale ?? ''}`)).sort().join(',');
+  if (sales(a) !== sales(b)) err(`Les ventes des marchands diffèrent entre ${a.id} et ${b.id}`);
   for (const k of Object.keys(a.quests)) if (!b.quests[k]) warn(`[${b.id}] réplique de quête absente : ${k}`);
 }
 

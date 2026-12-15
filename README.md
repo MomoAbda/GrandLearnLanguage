@@ -83,6 +83,9 @@ Désactivé par défaut, et **aucun enregistrement n'est fourni**. Pour l'active
 - **16 PNJ** avec fiche complète dans les deux langues : Khalti Fatiha, Ammi Salah, Rachid, El Hadj Moussa, Yacine, Nadia, Ammi Tahar, Kader, Djamel, Ustadha Amina, Meriem, Docteur Lamine, Madame Zohra, Mourad, Ammi Lakhdar, Sofiane. Chacun a un emploi du temps (il rentre chez lui la nuit, va au café, au parc…), une personnalité, des gags, un domaine strict : hors-sujet, il **redirige en restant dans son rôle** (« Pour un médicament, va voir Docteur Lamine, à la pharmacie du port ! ») et le GPS se pose sur le bon lieu.
 - **11 quêtes** : « Le premier matin » (5 étapes), le marché de Nadia, la puce téléphonique, l'inscription à l'école, le mal de tête, la chatte Mimi disparue, le taxi pour le front de mer, la voiture en panne, l'ouverture d'un compte, une quotidienne (le pain avant 9 h) et un défi « commande sans aide ».
 - Foule de passants (feux piétons respectés, groupes qui discutent — bribes sous-titrées —, passants qui t'interpellent), trafic (voitures, taxis jaunes, bus, scooters, camionnettes) avec feux tricolores, klaxons et freinage ; taxis et bus empruntables.
+- Commerces au rez-de-chaussée (primeur, herboriste, tapis, poterie, vêtements, taxiphone, barbier, pâtisserie, librairie, quincaillerie) avec enseignes bilingues lisibles à la loupe, étals et commerçants sur le pas de la porte.
+- Marchands ambulants (thé à la menthe, jus, garantita, oranges, msemen, menthe, kiosque à recharges, ballons) : ils crient leur marchandise et on peut **acheter** en parlant (commander puis payer : l'objet rejoint le sac, les dinars sont débités).
+- Vent : brise et rafales qui font onduler arbres, palmiers, linge, drapeaux et ballons, soulèvent feuilles et poussière, couchent la fumée des braseros ; mouettes au-dessus du port, pigeons qui s'envolent à ton approche.
 - Panneaux, enseignes et menus en langue cible, lisibles à la loupe (+ XP la première fois).
 
 ---

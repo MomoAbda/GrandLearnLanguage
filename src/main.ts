@@ -57,6 +57,9 @@ import { TitleScreen, applyProfile } from './ui/TitleScreen';
 import { Loupe } from './ui/Loupe';
 import { Tutorial } from './ui/Tutorial';
 import { TouchControls, isTouchDevice } from './ui/TouchControls';
+import { Vendors, type Vendor } from './ai/Vendors';
+import { Birds } from './world/Birds';
+import { updateWind } from './world/Wind';
 
 const app = document.getElementById('app')!;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -107,6 +110,10 @@ async function boot(): Promise<void> {
   const animals = new Animals(scene, city.animalSpots);
   const traffic = new Traffic(scene);
   const crowd = new Crowd(scene, traffic);
+  const vendors = new Vendors(scene, particles, city.shopFronts);
+  const birds = new Birds(scene, 93, [
+    new THREE.Vector3(-22, 0.05, 36.5), new THREE.Vector3(22, 0.05, 61), new THREE.Vector3(-66, 0.05, 32), new THREE.Vector3(-20, 0.25, 100),
+  ]);
   const player = new Player(scene, getState().profile.appearance ?? { ...randomAppearance(rng(7)), height: 1 });
   player.character.root.visible = false;
   const cam = new ThirdPersonCamera(engine.camera, player.collider);
@@ -152,6 +159,7 @@ async function boot(): Promise<void> {
       cam.setDialogue(null);
       engine.postfx.focus(null);
       crowd.release();
+      vendors.release();
     },
     onRide(target) { void ride(target); },
     onRedirect(locationId) {
@@ -175,13 +183,13 @@ async function boot(): Promise<void> {
   const inventory = new Inventory(ui);
   const phone = new Phone(ui, {
     onPhoto: () => setPhotoMode(true),
-    onLangChange: () => { city.refreshSigns(); interiors.refreshSigns(); bus.emit('notify', { text: `Langue : ${getPack().label}`, kind: 'info' }); },
+    onLangChange: () => { city.refreshSigns(); interiors.refreshSigns(); vendors.refreshSigns(); bus.emit('notify', { text: `Langue : ${getPack().label}`, kind: 'info' }); },
     onSave: () => { void saveManager.save().then(() => bus.emit('notify', { text: '💾 Partie sauvegardée', kind: 'info' })); },
     onQuitToTitle: () => { void saveManager.save().then(() => location.reload()); },
   });
   const loupe = new Loupe(ui, () => {
     const roomSigns = interiors.active ? interiors.active.signs : [];
-    return getState().position.interior ? roomSigns : city.signs;
+    return getState().position.interior ? roomSigns : [...city.signs, ...city.shopSigns, ...vendors.signs];
   });
   const tutorial = new Tutorial(ui, !!touch, () => player.position.distanceTo(spawnPoint) > 2.5);
 
@@ -293,13 +301,21 @@ async function boot(): Promise<void> {
   function chooseScene(group: boolean): SocialScene | null {
     const s = getState();
     const advanced = s.level >= 3 || s.cefr !== 'A1';
-    let pool = getPack().social.filter((sc) => (!group || sc.group) && (advanced || sc.level === 'A1'));
-    if (!pool.length) pool = getPack().social;
+    const all = getPack().social.filter((sc) => !sc.vendor);
+    let pool = all.filter((sc) => (!group || sc.group) && (advanced || sc.level === 'A1'));
+    if (!pool.length) pool = all;
     const fresh = pool.filter((sc) => !recentScenes.includes(sc.id));
     const list = fresh.length ? fresh : pool;
     const sc = list[Math.floor(Math.random() * list.length)] ?? null;
     if (sc) { recentScenes.push(sc.id); if (recentScenes.length > 4) recentScenes.shift(); }
     return sc;
+  }
+  /** Acheter / discuter chez un marchand ou un commerçant. */
+  function talkToVendor(v: Vendor): void {
+    const scene = getPack().social.find((sc) => sc.id === v.scene);
+    if (!scene) return;
+    const t = vendors.engage(v, player.position);
+    dialogue.openSocial(scene, v.c.root.position, t);
   }
   function talkTo(t: Talker, scene: SocialScene | null): void {
     if (!scene) return;
@@ -402,6 +418,11 @@ async function boot(): Promise<void> {
     const pack = getPack();
     if (npc) return { label: `Parler à <b>${npc.sheet.name}</b> <span class="ar">${npc.sheet.nameAr}</span>`, run: () => dialogue.open(npc, pos) };
     if (!inside) {
+      const v = vendors.nearest(pos);
+      if (v) {
+        const n = v.person.name;
+        return { label: `${v.scene === 'v_boutique' ? 'Entrer dans la boutique' : 'Acheter'} — <b>${n.fr}</b> <span class="ar">${n.ar}</span> · ${v.role}`, run: () => talkToVendor(v) };
+      }
       const t = crowd.nearestTalker(pos, 2.3);
       if (t) {
         const n = t.person.name;
@@ -475,6 +496,8 @@ async function boot(): Promise<void> {
         engine.camera.lookAt(0, 4, 20);
         dayNight.update(dt, engine.camera.position, true, false);
         dayNight.updateEnvironment(engine.renderer, false);
+        updateWind(dt, false);
+        birds.update(dt, new THREE.Vector3(0, -100, 0), dayNight.night);
         traffic.update(dt, dayNight.night, new THREE.Vector3(0, 0, 20));
         sea.update(dt, dayNight.sun.position.clone().normalize(), dayNight.sun.color);
         chunks.update(dt, new THREE.Vector3(0, 0, 20), 1000, false);
@@ -513,6 +536,11 @@ async function boot(): Promise<void> {
       traffic.obstacles = indoors ? crowd.positions : [player.position, ...crowd.positions];
       traffic.update(dt, dayNight.night, indoors ? new THREE.Vector3(0, 0, 0) : player.position);
       crowd.update(dt, player.position, indoors, busy, engine.profile.drawDistance);
+      updateWind(dt, indoors);
+      const cry = vendors.update(dt, player.position, gameHour(), indoors, busy);
+      if (cry) bus.emit('chatter', cry);
+      birds.setVisible(!indoors);
+      if (!indoors) birds.update(dt, player.position, dayNight.night);
       particles.update(dt, player.position, dayNight.night, indoors);
       sea.update(dt, dayNight.sun.position.clone().normalize(), dayNight.sun.color);
       chunks.update(dt, player.position, engine.profile.drawDistance, indoors);

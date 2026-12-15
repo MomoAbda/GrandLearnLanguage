@@ -1,7 +1,7 @@
 /**
  * Ambiance sonore spatialisée : rumeur de la ville (selon l'heure), vagues
  * positionnelles au front de mer, mouettes, brouhaha du marché, radio du café,
- * oiseaux du jardin. L'appel à la prière lointain n'est jamais synthétisé :
+ * oiseaux du jardin, souffle du vent qui monte avec les rafales. L'appel à la prière lointain n'est jamais synthétisé :
  * il n'est joué que si un fichier libre de droits est fourni
  * (public/audio/adhan.mp3) ET que l'option est activée.
  */
@@ -10,6 +10,7 @@ import { audio } from './AudioManager';
 import { getState } from '../state/store';
 import { bus } from '../core/EventBus';
 import { GRID, PLACEMENT_BY_ID } from '../world/CityLayout';
+import { wind } from '../world/Wind';
 
 interface Loop { src: AudioBufferSourceNode; gain: GainNode; panner?: PannerNode }
 
@@ -18,6 +19,8 @@ export class Ambience {
   private waves?: Loop;
   private market?: Loop;
   private indoor?: Loop;
+  private windLoop?: Loop;
+  private windFilter?: BiquadFilterNode;
   private gullT = 5;
   private birdT = 3;
   private adhanBuf: AudioBuffer | null | undefined;
@@ -32,6 +35,13 @@ export class Ambience {
     const m = PLACEMENT_BY_ID.market;
     this.market = this.noiseLoop(900, 1.5, 0.0, new THREE.Vector3(m.x, 1.5, m.z));
     this.indoor = this.noiseLoop(1200, 0.8, 0.0);
+    this.windLoop = this.noiseLoop(380, 0.7, 0.0);
+    this.windFilter = this.windLoop.src.context.createBiquadFilter();
+    // filtre dont la fréquence suit la rafale : le vent « siffle » quand il forcit
+    const wf = this.windFilter;
+    wf.type = 'lowpass'; wf.frequency.value = 600;
+    this.windLoop.gain.disconnect();
+    this.windLoop.gain.connect(wf).connect(audio.buses.ambience);
     bus.on('time:hour', ({ hour }) => this.onHour(hour));
   }
 
@@ -94,6 +104,9 @@ export class Ambience {
     // intérieur : murmure (café, poste) selon la pièce
     const indoorVol = interior === 'cafe' || interior === 'gargote' ? 0.18 : interior && interior !== 'home' ? 0.07 : 0;
     this.indoor!.gain.gain.setTargetAtTime(indoorVol, t, 0.4);
+    const w = wind.strength.value;
+    this.windLoop!.gain.gain.setTargetAtTime(out ? 0.05 + w * 0.25 + wind.gust * 0.35 : 0.015, t, 0.6);
+    this.windFilter!.frequency.setTargetAtTime(400 + w * 500 + wind.gust * 900, t, 0.5);
     if (!out) return;
     // mouettes près de la mer
     this.gullT -= dt;

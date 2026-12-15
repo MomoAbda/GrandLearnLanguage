@@ -6,6 +6,7 @@ import type { LanguagePack } from '../types';
 import type { Triple } from '../../data/schemas';
 import { t } from '../util';
 import { SOCIAL_MSA, SOCIAL_BYE_MSA, SOCIAL_SKIP_MSA } from './social';
+import { VENDORS_MSA, SHOP_SIGNS_MSA } from './vendors';
 import { VOCAB_MSA } from './vocab';
 import { NPC_LINES_MSA, QUEST_LINES_MSA, PHONE_MSA, AMBIENT_MSA, CHATTER_MSA, SIGNS_MSA, CULTURE_MSA, ROLE_LABEL_MSA } from './content';
 
@@ -278,11 +279,11 @@ export const arMsa: LanguagePack = {
   quests: QUEST_LINES_MSA,
   phone: PHONE_MSA,
   ambient: AMBIENT_MSA,
-  social: SOCIAL_MSA,
+  social: [...SOCIAL_MSA, ...VENDORS_MSA],
   socialBye: SOCIAL_BYE_MSA,
   socialSkip: SOCIAL_SKIP_MSA,
   chatter: CHATTER_MSA,
-  signs: SIGNS_MSA,
+  signs: { ...SIGNS_MSA, ...SHOP_SIGNS_MSA },
   culture: CULTURE_MSA,
   roleLabels: ROLE_LABEL_MSA,
 };

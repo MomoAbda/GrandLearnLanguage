@@ -50,6 +50,8 @@ export interface SocialStep {
   okNo?: Triple;
   /** Réponse modèle (bouton Aide, suggestion). Absente pour ask_time : l'heure réelle du jeu est proposée. */
   model?: Triple;
+  /** Achat conclu quand l'étape réussit : id d'objet (prix = prix de base de l'objet). */
+  sale?: string;
 }
 
 /** Scène sociale : mini-conversation de 1 à 3 échanges, niveau CECRL indicatif. */
@@ -59,6 +61,8 @@ export interface SocialScene {
   level: 'A1' | 'A2' | 'B1';
   /** 'group' : convient aussi quand on rejoint un groupe qui discute. */
   group?: boolean;
+  /** Scène de marchand / commerçant : jamais proposée aux passants ordinaires. */
+  vendor?: boolean;
   steps: SocialStep[];
 }
 
