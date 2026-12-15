@@ -474,6 +474,7 @@ async function boot(): Promise<void> {
         engine.camera.position.set(Math.cos(titleT) * 140, 55, 30 + Math.sin(titleT) * 120);
         engine.camera.lookAt(0, 4, 20);
         dayNight.update(dt, engine.camera.position, true, false);
+        dayNight.updateEnvironment(engine.renderer, false);
         traffic.update(dt, dayNight.night, new THREE.Vector3(0, 0, 20));
         sea.update(dt, dayNight.sun.position.clone().normalize(), dayNight.sun.color);
         chunks.update(dt, new THREE.Vector3(0, 0, 20), 1000, false);
@@ -516,6 +517,8 @@ async function boot(): Promise<void> {
       sea.update(dt, dayNight.sun.position.clone().normalize(), dayNight.sun.color);
       chunks.update(dt, player.position, engine.profile.drawDistance, indoors);
       engine.postfx.setNight(indoors ? 0 : dayNight.night);
+      engine.postfx.setAoStrength(indoors ? 0.8 : 1 - dayNight.night * 0.5);
+      dayNight.updateEnvironment(engine.renderer, indoors);
 
       // --- lieux extérieurs (marché, station, jardin)
       if (!indoors) {

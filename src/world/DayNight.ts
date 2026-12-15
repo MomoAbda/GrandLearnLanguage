@@ -3,6 +3,9 @@
  * brouillard teinté, lampadaires qui s'allument, fenêtres éclairées (emissive).
  * Ombres : une lumière directionnelle dont la caméra d'ombre suit le joueur,
  * avec accrochage au texel pour éviter le scintillement.
+ * Éclairage d'environnement (IBL) : le ciel courant est pré-filtré (PMREM) et
+ * sert de lumière ambiante et de reflets aux matériaux PBR ; il est régénéré
+ * quand l'heure de jeu avance d'un quart d'heure.
  */
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
@@ -37,6 +40,11 @@ export class DayNight {
   private target = new THREE.Vector3();
   private shadowSize = 70;
   private lighthouse?: THREE.Mesh;
+  private pmrem?: THREE.PMREMGenerator;
+  private envScene = new THREE.Scene();
+  private envRT?: THREE.WebGLRenderTarget;
+  private envHour = -99;
+  private envIndoors = false;
 
   constructor(private scene: THREE.Scene, private lampHeads: THREE.Vector3[]) {
     this.sky = new Sky();
@@ -44,6 +52,10 @@ export class DayNight {
     const u = this.sky.material.uniforms;
     u.turbidity.value = 4; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.85;
     scene.add(this.sky);
+    // copie du ciel (matériau partagé) pour générer la carte d'environnement
+    const envSky = new THREE.Mesh(this.sky.geometry, this.sky.material);
+    envSky.scale.setScalar(50);
+    this.envScene.add(envSky);
 
     this.hemi = new THREE.HemisphereLight('#b8d6f0', '#b8a080', 0.8);
     scene.add(this.hemi);
@@ -95,6 +107,27 @@ export class DayNight {
     }
   }
 
+  /**
+   * Met à jour la carte d'environnement si l'heure a assez changé.
+   * Appelée après update(), avec le renderer (une génération coûte ~1 ms).
+   */
+  updateEnvironment(renderer: THREE.WebGLRenderer, indoors: boolean): void {
+    const hour = gameHour();
+    const dh = Math.abs(hour - this.envHour);
+    if (Math.min(dh, 24 - dh) >= 0.25 || indoors !== this.envIndoors) {
+      this.pmrem ??= new THREE.PMREMGenerator(renderer);
+      const rt = this.pmrem.fromScene(this.envScene, 0.04, 0.1, 200);
+      this.envRT?.dispose();
+      this.envRT = rt;
+      this.scene.environment = rt.texture;
+      this.envHour = hour;
+      this.envIndoors = indoors;
+    }
+    // la nuit le ciel est sombre : l'IBL baisse naturellement ; à l'intérieur
+    // on la garde faible pour ne pas « voir le ciel » dans les murs.
+    this.scene.environmentIntensity = indoors ? 0.25 : THREE.MathUtils.lerp(0.55, 0.9, this.night);
+  }
+
   /** dt en secondes réelles ; fait avancer l'horloge de jeu. */
   update(dt: number, focus: THREE.Vector3, paused: boolean, indoors = false): void {
     if (!paused && getState().started) {
@@ -122,6 +155,7 @@ export class DayNight {
     const azim = isDay ? THREE.MathUtils.lerp(-1.9, 1.9, dayFrac) : THREE.MathUtils.lerp(-1.6, 1.6, ((hour + 24 - 20) % 24) / 10);
     this.sunDir.set(Math.sin(azim) * Math.cos(elev), Math.max(0.08, Math.sin(elev)), -Math.cos(azim) * Math.cos(elev) * 0.6 - 0.3).normalize();
     this.sun.intensity = THREE.MathUtils.lerp(a.sunI, b.sunI, t) * (indoors ? 0.12 : 1);
+    this.hemi.intensity *= 0.65; // une partie de l'ambiance vient désormais du ciel (IBL)
     if (indoors) this.hemi.intensity *= 0.5;
     this.sky.material.uniforms.sunPosition.value.copy(isDay ? this.sunDir : this.sunDir.clone().setY(-0.2));
     this.sky.material.uniforms.rayleigh.value = isDay ? 1.4 : 0.2;

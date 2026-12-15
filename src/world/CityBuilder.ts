@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GRID, ROAD_LINES, blockCenter, HERO_PLACEMENTS, type HeroPlacement, streetSignKey } from './CityLayout';
 import { MAT, WALL_COLORS } from './Materials';
 import { Batch, facadeBox, paint, place, rng } from './GeoUtils';
+import { decorateFacade, type FacadeBatches } from './FacadeDetails';
 import { PropSet } from './Props';
 import { physics } from '../core/Physics';
 import { signTexture, graffitiTexture, labelTexture } from './Textures';
@@ -144,6 +145,14 @@ export class CityBuilder {
     const roof = new THREE.Mesh(paint(new THREE.BoxGeometry(w + 0.4, 0.5, d + 0.4), '#e5dccb'), MAT.roof);
     roof.position.y = h + 0.25; roof.castShadow = true;
     g.add(roof);
+    // balcons, plantes, linge sur la façade principale (au-dessus de l'enseigne)
+    const det: FacadeBatches = { iron: new Batch(), deco: new Batch() };
+    const hr = rng(4049 + Math.round(hp.x * 7 + hp.z * 13));
+    decorateFacade(det, hr, 0, d / 2, 0, 1, w, h, false, 2);
+    decorateFacade(det, hr, w / 2, 0, 1, 0, d, h, false, 1);
+    decorateFacade(det, hr, -w / 2, 0, -1, 0, d, h, false, 1);
+    det.iron.build(g, { castShadow: true, receiveShadow: false });
+    det.deco.build(g, { castShadow: true });
     // rez-de-chaussée commerçant : vitrine, porte, store en toile, enseigne
     const front = d / 2 + 0.02;
     const shopBand = new THREE.Mesh(new THREE.BoxGeometry(w, 3.4, 0.1), MAT.color(loc.theme === 'apartment' ? '#d8cbb6' : '#2a2a2e', 0.6));
@@ -360,10 +369,13 @@ export class CityBuilder {
     const casbah = bx === 0 && bz === 0;
     const batch = new Batch();
     const roofs = new Batch();
+    const details: FacadeBatches = { iron: new Batch(), deco: new Batch() };
+    // générateur séparé : décorer ne décale pas la disposition des immeubles
+    const drand = rng(9173 + bx * 131 + bz * 17);
     const L = GRID.lotHalf;
     const rects: Rect[] = [...occupied];
 
-    const tryPlace = (x: number, z: number, w: number, d: number, floors: number) => {
+    const tryPlace = (x: number, z: number, w: number, d: number, floors: number, face?: [number, number]) => {
       const r: Rect = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 };
       if (r.x0 < c.x - L - 0.01 || r.x1 > c.x + L + 0.01 || r.z0 < c.z - L - 0.01 || r.z1 > c.z + L + 0.01) return false;
       if (rects.some((o) => overlaps(o, r))) return false;
@@ -376,6 +388,18 @@ export class CityBuilder {
       if (this.rand() < 0.35) roofs.add(MAT.roof, place(paint(new THREE.CylinderGeometry(0.6, 0.6, 1.2, 8), '#cfd3d6'), x + (this.rand() - 0.5) * w * 0.5, h + 1, z + (this.rand() - 0.5) * d * 0.5));
       if (this.rand() < 0.25) roofs.add(MAT.roof, place(paint(new THREE.SphereGeometry(0.5, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#f0f0f0'), x, h + 0.45, z, 0, 1, 1, 1));
       physics.addBox(new THREE.Vector3(x, h / 2, z), new THREE.Vector3(w / 2, h / 2, d / 2));
+      // décor 3D sur chaque face qui donne sur la rue (périmètre du bloc)
+      const faces: [number, number, boolean][] = [
+        [1, 0, r.x1 >= c.x + L - 0.05], [-1, 0, r.x0 <= c.x - L + 0.05],
+        [0, 1, r.z1 >= c.z + L - 0.05], [0, -1, r.z0 <= c.z - L + 0.05],
+      ];
+      const shop = !casbah && drand() < 0.45;
+      for (const [nx, nz, onStreet] of faces) {
+        if (!onStreet) continue;
+        const fw = nx !== 0 ? d : w;
+        const off = (nx !== 0 ? w : d) / 2;
+        decorateFacade(details, drand, x + nx * off, z + nz * off, nx, nz, fw, h, shop && (face ? face[0] === nx && face[1] === nz : true));
+      }
       return true;
     };
 
@@ -405,7 +429,8 @@ export class CityBuilder {
           if (side === 'north') { x = c.x + s + w / 2; z = c.z - L + d / 2; }
           if (side === 'east') { x = c.x + L - d / 2; z = c.z + s + w / 2; bw = d; bd = w; }
           if (side === 'west') { x = c.x - L + d / 2; z = c.z + s + w / 2; bw = d; bd = w; }
-          if (tryPlace(x, z, Math.min(bw, 2 * L), Math.min(bd, 2 * L), floors)) s += w; else s += 1;
+          const face: [number, number] = side === 'south' ? [0, 1] : side === 'north' ? [0, -1] : side === 'east' ? [1, 0] : [-1, 0];
+          if (tryPlace(x, z, Math.min(bw, 2 * L), Math.min(bd, 2 * L), floors, face)) s += w; else s += 1;
         }
       }
       // cour intérieure : un olivier et des chats
@@ -414,6 +439,8 @@ export class CityBuilder {
     }
     batch.build(chunk);
     roofs.build(chunk, { castShadow: true });
+    details.iron.build(chunk, { castShadow: true, receiveShadow: false, name: 'facade-iron' });
+    details.deco.build(chunk, { castShadow: true, name: 'facade-deco' });
     this.root.add(chunk);
     this.chunks.push(chunk);
   }

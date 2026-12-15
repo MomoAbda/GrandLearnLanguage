@@ -20,12 +20,14 @@ export interface QualityProfile {
   water: boolean;
   particles: number;
   lampLights: number;
+  /** Occlusion ambiante écran (N8AO) : off / demi-résolution / pleine résolution. */
+  ao: 'off' | 'half' | 'full';
 }
 
 export const PROFILES: Record<Exclude<QualityPreset, 'auto'>, QualityProfile> = {
-  low: { name: 'low', pixelRatio: 0.85, shadows: false, shadowMapSize: 1024, cascades: 1, postfx: false, bloom: false, dof: false, smaa: false, crowd: 14, traffic: 6, drawDistance: 170, water: false, particles: 150, lampLights: 0 },
-  medium: { name: 'medium', pixelRatio: 1, shadows: true, shadowMapSize: 2048, cascades: 2, postfx: true, bloom: true, dof: false, smaa: true, crowd: 26, traffic: 10, drawDistance: 260, water: true, particles: 400, lampLights: 4 },
-  ultra: { name: 'ultra', pixelRatio: Math.min(window.devicePixelRatio, 2), shadows: true, shadowMapSize: 4096, cascades: 3, postfx: true, bloom: true, dof: true, smaa: true, crowd: 40, traffic: 14, drawDistance: 380, water: true, particles: 900, lampLights: 8 },
+  low: { name: 'low', pixelRatio: 0.85, shadows: false, shadowMapSize: 1024, cascades: 1, postfx: false, bloom: false, dof: false, smaa: false, crowd: 14, traffic: 6, drawDistance: 170, water: false, particles: 150, lampLights: 0, ao: 'off' },
+  medium: { name: 'medium', pixelRatio: 1, shadows: true, shadowMapSize: 2048, cascades: 2, postfx: true, bloom: true, dof: false, smaa: true, crowd: 26, traffic: 10, drawDistance: 260, water: true, particles: 400, lampLights: 4, ao: 'half' },
+  ultra: { name: 'ultra', pixelRatio: Math.min(window.devicePixelRatio, 2), shadows: true, shadowMapSize: 4096, cascades: 3, postfx: true, bloom: true, dof: true, smaa: true, crowd: 40, traffic: 14, drawDistance: 380, water: true, particles: 900, lampLights: 8, ao: 'full' },
 };
 
 /** Heuristique de départ d'après le GPU déclaré. */
