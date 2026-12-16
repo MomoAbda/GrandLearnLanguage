@@ -3,6 +3,8 @@
  * cartes, notes culturelles, progression (compétences, badges, stats),
  * mode photo et paramètres complets.
  */
+import { renderExportPanel } from './NotebookExport';
+import { THEME_FR } from '../language/themes';
 import { Modal } from './Modal';
 import { h, clear } from './dom';
 import { getState, setState, defaultSettings, type Settings } from '../state/store';
@@ -83,9 +85,10 @@ export class Phone {
     const known = pack.vocab.filter((v) => v.id in s.vocab);
     const themes = [...new Set(known.map((v) => v.theme))];
     clear(b,
+      renderExportPanel(),
       h('p', { class: 'fr' }, `${known.length} mots appris sur ${pack.vocab.length}. Les mots entendus et dits s'ajoutent automatiquement. Les cases dorées indiquent la boîte de révision (Leitner).`),
       ...themes.map((th) => h('div', {},
-        h('h3', { style: 'color:var(--gold);margin:14px 0 4px;text-transform:capitalize' }, th),
+        h('h3', { style: 'color:var(--gold);margin:14px 0 4px' }, THEME_FR[th] ?? th),
         ...known.filter((v) => v.theme === th).map((v) => {
           const c = s.vocab[v.id];
           return h('div', { class: 'vocab-row' },

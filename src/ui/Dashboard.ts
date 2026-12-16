@@ -4,16 +4,13 @@
  * Graphiques simples à une seule teinte (barres), avec infobulle au survol ou
  * au toucher et les chiffres disponibles en tableau.
  */
+import { THEME_FR as THEMES } from '../language/themes';
 import { h } from './dom';
 import { getState, XP_PER_LEVEL, type Cefr } from '../state/store';
 import { getPack } from '../language/registry';
 import { dueWords, todayKey } from '../state/progression';
 import { LETTERS } from '../language/alphabet';
 
-const THEMES: Record<string, string> = {
-  greetings: 'Salutations', politeness: 'Politesse', shopping: 'Achats', food: 'Nourriture', numbers: 'Nombres', directions: 'Directions',
-  time: 'Temps et heure', family: 'Famille', health: 'Santé', admin: 'Démarches', work: 'Travail', transport: 'Transports', opinions: 'Opinions', places: 'Lieux',
-};
 const BADGES: Record<string, string> = {
   first_quest: 'Premier pas dans la Casbah', five_quests: 'Enfant du quartier', no_help: 'Sans les petites roues', sociable: 'Sociable', papillon: 'Papillon social',
   streak7: 'Une semaine en ville', study5: 'Élève assidu·e', alphabet: 'Alphabet maîtrisé', oral90: 'Accent du quartier', grammar: 'Grammairien·ne du quartier', bilingue: 'Bilingue',

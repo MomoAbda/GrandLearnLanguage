@@ -5,6 +5,7 @@
  *   une recherche (français, arabizi ou arabe) et un filtre identique / proche / différent.
  * - Un quiz : retrouver l'équivalent dans l'autre variété, ou reconnaître la variété.
  */
+import { THEME_FR as THEMES } from '../language/themes';
 import { h, clear } from './dom';
 import { getState } from '../state/store';
 import { tts } from '../speech/Tts';
@@ -16,11 +17,6 @@ import { bus } from '../core/EventBus';
 type Mode = 'diff' | PairKind | 'quiz';
 type Lang = typeof DZ | typeof MSA;
 
-const THEMES: Record<string, string> = {
-  greetings: 'Salutations', numbers: 'Nombres', food: 'Nourriture', directions: 'Directions', time: 'Temps', family: 'Famille',
-  health: 'Santé', admin: 'Administration', work: 'Travail', transport: 'Transports', opinions: 'Opinions', politeness: 'Politesse',
-  shopping: 'Achats', places: 'Lieux',
-};
 const VERDICT: Record<Verdict, { label: string; cls: string; hint: string }> = {
   same: { label: '= pareil', cls: 'same', hint: 'Même mot dans les deux variétés (seules les voyelles de fin changent).' },
   close: { label: '≈ proche', cls: 'close', hint: 'Beaucoup de mots en commun.' },

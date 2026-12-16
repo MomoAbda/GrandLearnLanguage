@@ -588,3 +588,22 @@ mark.cmp-same { background: rgba(127,211,160,.22); color: inherit; border-radius
   .cmp-quiz .flash { padding-top: 8px; }
   .cmp-text .ar.big { font-size: 1.5em; }
 }
+
+/* ---------------------------------------------------------------- export du carnet */
+.exp-panel { background: rgba(255,250,240,.07); border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; }
+.exp-panel summary { cursor: pointer; list-style: none; padding: 4px 0; }
+.exp-panel summary::-webkit-details-marker { display: none; }
+.exp-panel summary::before { content: '▸ '; opacity: .7; }
+.exp-panel[open] summary::before { content: '▾ '; }
+.exp-panel summary small { opacity: .7; }
+.exp-body { display: flex; flex-direction: column; gap: 10px; padding: 6px 0 4px; }
+.exp-group { display: flex; flex-direction: column; gap: 4px; }
+.exp-lbl { font-size: .75em; text-transform: uppercase; letter-spacing: .06em; opacity: .7; font-weight: 800; }
+.exp-opt { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.exp-opt input { width: 18px; height: 18px; accent-color: var(--teal); flex: none; margin: 0; }
+.exp-opt.off { opacity: .45; cursor: default; }
+.exp-opt small { opacity: .65; }
+.exp-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.exp-count { font-weight: 800; margin-right: 4px; }
+.exp-actions .btn:disabled { opacity: .4; }
+.exp-help { font-size: .8em; opacity: .8; line-height: 1.45; margin: 0; }
