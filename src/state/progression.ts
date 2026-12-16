@@ -3,7 +3,7 @@
  * compétences linguistiques, série de jours, combos et SRS (boîtes de Leitner).
  */
 import { bus } from '../core/EventBus';
-import { getState, setState, XP_PER_LEVEL, type SrsCard, type Cefr } from './store';
+import { getState, setState, XP_PER_LEVEL, type SrsCard, type Cefr, type DayActivity } from './store';
 import { getPack, vocabById } from '../language/registry';
 import { ITEM_BY_ID } from '../data/items';
 import { phraseOfDay } from '../language/phrases';
@@ -12,8 +12,26 @@ import { scorePronunciation } from '../speech/Pronunciation';
 /** Intervalles SRS en minutes de jeu par boîte (≈ 1 journée de jeu = 24 min réelles). */
 const SRS_INTERVALS = [0, 60, 240, 720, 1440, 4320];
 
+/** Date locale du jour réel (AAAA-MM-JJ). */
+export function todayKey(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Ajoute à l'activité du jour réel (tableau de progrès) ; on garde 90 jours. */
+export function trackActivity(delta: Partial<DayActivity>): void {
+  const key = todayKey();
+  setState((s) => {
+    const cur = s.activity[key] ?? { xp: 0, reviews: 0, talk: 0 };
+    const next = { ...s.activity, [key]: { xp: cur.xp + (delta.xp ?? 0), reviews: cur.reviews + (delta.reviews ?? 0), talk: cur.talk + (delta.talk ?? 0) } };
+    const keys = Object.keys(next).sort();
+    for (const k of keys.slice(0, Math.max(0, keys.length - 90))) delete next[k];
+    return { activity: next };
+  });
+}
+
 export function addXp(amount: number, reason?: string): void {
   if (amount <= 0) return;
+  trackActivity({ xp: amount });
   const s = getState();
   let xp = s.xp + amount;
   let level = s.level;
@@ -122,6 +140,7 @@ export type Grade = 'again' | 'hard' | 'good';
  * Un mot jamais vu est ajouté au carnet.
  */
 export function reviewWord(wordId: string, grade: Grade): void {
+  trackActivity({ reviews: 1 });
   const s = getState();
   const prev = s.vocab[wordId];
   if (!prev) { learnWord(wordId, grade !== 'again', true); return; }
@@ -168,6 +187,7 @@ export function recordQuiz(ok: boolean): void {
 }
 
 export function recordDictation(score: number): void {
+  trackActivity({ reviews: 1 });
   const ok = score >= 0.75;
   setState((s) => ({ study: { ...s.study, dictRight: s.study.dictRight + (ok ? 1 : 0), dictTotal: s.study.dictTotal + 1 } }));
   addSkill('listening', ok ? 0.8 : 0.2);
@@ -175,6 +195,7 @@ export function recordDictation(score: number): void {
 }
 
 export function recordOral(score: number): void {
+  trackActivity({ reviews: 1 });
   setState((s) => ({ study: { ...s.study, oralCount: s.study.oralCount + 1, oralBest: Math.max(s.study.oralBest, score) } }));
   addSkill('pronunciation', score * 1.2);
   addSkill('speaking', score * 0.6);
@@ -211,6 +232,17 @@ export function checkPhraseReuse(text: string, day: number): boolean {
   addXp(25, 'Phrase du jour réutilisée');
   addSkill('speaking', 2);
   bus.emit('fx:celebrate', { big: false });
+  return true;
+}
+
+/** Petit test d'une fiche de grammaire réussi : XP la première fois, badge quand tout est fait. */
+export function passGrammar(id: string, total: number): boolean {
+  const st = getState().study;
+  if (st.grammar.includes(id)) return false;
+  setState({ study: { ...st, grammar: [...st.grammar, id] } });
+  addXp(20, 'Fiche de grammaire');
+  addSkill('speaking', 1);
+  if (st.grammar.length + 1 >= total) awardBadge('grammar', 'Grammairien·ne du quartier');
   return true;
 }
 

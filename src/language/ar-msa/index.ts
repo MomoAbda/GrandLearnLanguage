@@ -2,6 +2,7 @@
  * Pack de langue : arabe littéral moderne (Fusha / MSA).
  * Les répliques sont vocalisées (harakat) ; l'UI peut masquer les voyelles.
  */
+import { GRAMMAR_MSA } from './grammar';
 import type { LanguagePack } from '../types';
 import type { Triple } from '../../data/schemas';
 import { t } from '../util';
@@ -285,5 +286,6 @@ export const arMsa: LanguagePack = {
   chatter: CHATTER_MSA,
   signs: { ...SIGNS_MSA, ...SHOP_SIGNS_MSA },
   culture: CULTURE_MSA,
+  grammar: GRAMMAR_MSA,
   roleLabels: ROLE_LABEL_MSA,
 };

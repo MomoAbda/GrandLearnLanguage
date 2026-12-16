@@ -66,6 +66,22 @@ export interface SocialScene {
   steps: SocialStep[];
 }
 
+/** Ligne d'un tableau de grammaire : étiquette française (« je », « tu (m.) »…) + forme. */
+export interface GrammarRow extends Triple { label: string }
+/** Question « complète la phrase » : `q` contient « … » ; choices = [arabe, translittération], le premier est le bon. */
+export interface GrammarQuestion { q: Triple; choices: [string, string][] }
+/** Fiche de grammaire courte, pensée pour débutants. */
+export interface GrammarSheet {
+  id: string;
+  title: string;
+  level: 'A1' | 'A2' | 'B1';
+  intro: string;
+  table: GrammarRow[];
+  tips: string[];
+  examples: Triple[];
+  quiz: GrammarQuestion[];
+}
+
 export interface CultureNote { id: string; title: string; body: string; examples: Triple[] }
 
 export interface LanguagePack {
@@ -119,6 +135,8 @@ export interface LanguagePack {
   /** Textes d'environnement : enseignes, panneaux, menus, graffitis. */
   signs: Record<string, Triple>;
   culture: CultureNote[];
+  /** Fiches de grammaire (mêmes id dans tous les packs). */
+  grammar: GrammarSheet[];
   /** Métier « attendu » pour un sujet, utilisé dans la redirection hors-domaine. */
   roleLabels: Record<string, Triple>;
 }

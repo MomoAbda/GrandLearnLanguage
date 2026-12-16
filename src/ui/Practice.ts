@@ -145,6 +145,7 @@ export class Practice {
       mic.classList.add('rec');
       status.textContent = 'Je t\'écoute… relâche quand tu as fini.';
       bus.emit('sfx', { name: 'mic_on' });
+      bus.emit('speech:start', {});
       const ok = await stt.start();
       if (!ok && o.recording) {
         o.recording = false;
@@ -159,6 +160,7 @@ export class Practice {
       mic.classList.remove('rec');
       status.textContent = 'Analyse…';
       bus.emit('sfx', { name: 'mic_off' });
+      bus.emit('speech:end', {});
       const r = await stt.stop();
       if (!r.text) { o.error = 'Je n\'ai rien entendu… Rapproche-toi du micro et réessaie.'; this.rerender(); return; }
       o.heard = r.text;

@@ -116,7 +116,15 @@ for (const pack of PACKS) {
   for (const n of [0, 1, 2, 3, 11, 25, 100, 250, 1000]) if (!pack.number(n).ar) err(`${L} number(${n}) vide`);
   for (const [h, m] of [[8, 0], [8, 30], [12, 15], [17, 45]]) if (!pack.time(h, m).ar) err(`${L} time(${h},${m}) vide`);
   if (pack.vocab.length < 80) warn(`${L} seulement ${pack.vocab.length} mots de vocabulaire`);
-  console.log(`${L} ${pack.vocab.length} mots, ${Object.keys(pack.signs).length} panneaux, ${Object.keys(pack.quests).length} répliques de quête, ${pack.culture.length} notes culturelles, ${pack.social.length} scènes sociales`);
+  // grammaire : chaque question a 2 à 4 choix distincts et un blanc « … »
+  for (const g of pack.grammar) {
+    if (!g.table.length) err(`${L} grammaire ${g.id} : tableau vide`);
+    for (const q of g.quiz) {
+      if (!q.q.ar.includes('…')) err(`${L} grammaire ${g.id} : question sans blanc « … » : ${q.q.ar}`);
+      if (q.choices.length < 2 || new Set(q.choices.map((c) => c[0])).size !== q.choices.length) err(`${L} grammaire ${g.id} : choix invalides`);
+    }
+  }
+  console.log(`${L} ${pack.vocab.length} mots, ${Object.keys(pack.signs).length} panneaux, ${Object.keys(pack.quests).length} répliques de quête, ${pack.culture.length} notes culturelles, ${pack.social.length} scènes sociales, ${pack.grammar.length} fiches de grammaire`);
 }
 
 // les deux packs doivent couvrir les mêmes panneaux et répliques de quêtes
@@ -128,6 +136,8 @@ if (a && b) {
   if (ids(a) !== ids(b)) err(`Les scènes sociales diffèrent entre ${a.id} et ${b.id}`);
   const sales = (p: typeof a) => p.social.flatMap((x) => x.steps.map((st) => `${x.id}:${st.sale ?? ''}`)).sort().join(',');
   if (sales(a) !== sales(b)) err(`Les ventes des marchands diffèrent entre ${a.id} et ${b.id}`);
+  const gram = (p: typeof a) => p.grammar.map((g) => g.id).sort().join(',');
+  if (gram(a) !== gram(b)) err(`Les fiches de grammaire diffèrent entre ${a.id} et ${b.id}`);
   for (const k of Object.keys(a.quests)) if (!b.quests[k]) warn(`[${b.id}] réplique de quête absente : ${k}`);
 }
 

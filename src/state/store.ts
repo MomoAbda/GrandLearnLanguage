@@ -78,8 +78,12 @@ export interface GameState {
   waypoint: { x: number; z: number; label: string } | null;
   /** Révision : dernier jour de jeu où la révision du matin a été faite, sessions, quiz, lettres maîtrisées. */
   study: StudyState;
+  /** Activité par jour réel (AAAA-MM-JJ) : XP gagnés, exercices de révision, secondes de parole. */
+  activity: Record<string, DayActivity>;
   settings: Settings;
 }
+
+export interface DayActivity { xp: number; reviews: number; talk: number }
 
 export interface StudyState {
   lastDay: number; sessions: number; quizRight: number; quizTotal: number; letters: string[];
@@ -87,6 +91,8 @@ export interface StudyState {
   dictRight: number; dictTotal: number; oralCount: number; oralBest: number;
   /** Dernier jour où la phrase du jour a été envoyée / réutilisée en conversation. */
   phraseDay: number; phraseUsedDay: number;
+  /** Fiches de grammaire dont le petit test est réussi. */
+  grammar: string[];
 }
 
 export const defaultSettings: Settings = {
@@ -139,7 +145,8 @@ export const initialState = (): GameState => ({
   stats: { conversations: 0, perfectReplies: 0, wordsSpoken: 0, helpUsed: 0, encounters: 0 },
   position: { x: 0, y: 0, z: 0, interior: null, yaw: 0 },
   waypoint: null,
-  study: { lastDay: 0, sessions: 0, quizRight: 0, quizTotal: 0, letters: [], dictRight: 0, dictTotal: 0, oralCount: 0, oralBest: 0, phraseDay: 0, phraseUsedDay: 0 },
+  study: { lastDay: 0, sessions: 0, quizRight: 0, quizTotal: 0, letters: [], dictRight: 0, dictTotal: 0, oralCount: 0, oralBest: 0, phraseDay: 0, phraseUsedDay: 0, grammar: [] },
+  activity: {},
   settings: { ...defaultSettings },
 });
 

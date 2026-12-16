@@ -11,6 +11,7 @@ import { dueWords } from '../state/progression';
 import { tts } from '../speech/Tts';
 import { llm } from '../ai/LlmClient';
 import { arDisplay } from '../language/display';
+import { renderDashboard } from './Dashboard';
 
 type Tab = 'messages' | 'carnet' | 'revision' | 'culture' | 'progres' | 'reglages';
 
@@ -106,20 +107,7 @@ export class Phone {
   }
 
   private progres(b: HTMLElement): void {
-    const s = getState();
-    const sk = s.skills;
-    const skill = (label: string, v: number) => h('div', { class: 'skill' }, h('div', {}, `${label} — ${Math.round(v)}`), h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, v)}%` })));
-    const stat = (label: string, v: string | number) => h('div', { class: 'stat' }, h('b', {}, String(v)), label);
-    clear(b,
-      h('div', { class: 'stats' },
-        stat('Niveau', s.level), stat('Niveau CECRL', s.cefr), stat('Mots appris', Object.keys(s.vocab).length), stat('Quêtes terminées', s.quests.completed.length),
-        stat('Conversations', s.stats.conversations), stat('Réponses parfaites', s.stats.perfectReplies), stat('Meilleur combo', s.bestCombo), stat('Série (jours)', s.streak.count)),
-      h('h3', { style: 'color:var(--gold)' }, 'Compétences'),
-      skill('Compréhension orale', sk.listening), skill('Expression orale', sk.speaking), skill('Vocabulaire', sk.vocabulary), skill('Prononciation', sk.pronunciation),
-      h('h3', { style: 'color:var(--gold)' }, 'Badges'),
-      s.badges.length ? h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, ...s.badges.map((x) => h('span', { class: 'badge', style: 'font-size:.9em;padding:4px 12px' }, `🏅 ${x}`))) : h('p', { class: 'fr' }, 'Aucun badge pour l\'instant.'),
-      h('h3', { style: 'color:var(--gold)' }, 'Amitiés'),
-      h('div', { class: 'fr' }, Object.entries(s.friendship).map(([k, v]) => `${k} : ${v}`).join(' · ') || '—'));
+    clear(b, renderDashboard());
   }
 
   private reglages(b: HTMLElement): void {

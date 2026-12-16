@@ -38,7 +38,7 @@ export class SaveManager {
       const parsed = JSON.parse(raw) as { v: number; state: Partial<GameState> };
       const base = initialState();
       // fusion défensive : un champ ajouté dans une version future garde sa valeur par défaut
-      store.setState({ ...base, ...parsed.state, study: { ...base.study, ...(parsed.state.study ?? {}) }, settings: { ...defaultSettings, ...(parsed.state.settings ?? {}) } }, true);
+      store.setState({ ...base, ...parsed.state, study: { ...base.study, ...(parsed.state.study ?? {}) }, activity: parsed.state.activity ?? {}, settings: { ...defaultSettings, ...(parsed.state.settings ?? {}) } }, true);
       return true;
     } catch (e) {
       console.warn('[save] sauvegarde illisible, ignorée', e);

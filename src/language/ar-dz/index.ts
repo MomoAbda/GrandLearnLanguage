@@ -2,6 +2,7 @@
  * Pack de langue : darija algérienne (algérois).
  * Reflète l'usage réel : arabe dialectal + mots français et berbères intégrés.
  */
+import { GRAMMAR_DZ } from './grammar';
 import type { LanguagePack } from '../types';
 import type { Triple } from '../../data/schemas';
 import { t } from '../util';
@@ -263,5 +264,6 @@ export const arDz: LanguagePack = {
   chatter: CHATTER_DZ,
   signs: { ...SIGNS_DZ, ...SHOP_SIGNS_DZ },
   culture: CULTURE_DZ,
+  grammar: GRAMMAR_DZ,
   roleLabels: ROLE_LABEL_DZ,
 };

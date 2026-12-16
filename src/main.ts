@@ -15,7 +15,7 @@ import { Engine } from './core/Engine';
 import { physics } from './core/Physics';
 import { bus } from './core/EventBus';
 import { getState, setState, store, gameHour, gameDay, defaultSettings } from './state/store';
-import { touchStreak, deliverPhraseOfDay, checkPhraseReuse } from './state/progression';
+import { touchStreak, deliverPhraseOfDay, checkPhraseReuse, trackActivity } from './state/progression';
 import { saveManager } from './save/SaveManager';
 import { getPack } from './language/registry';
 import { MAT } from './world/Materials';
@@ -181,6 +181,10 @@ async function boot(): Promise<void> {
   const journal = new Journal(ui);
   const inventory = new Inventory(ui);
   const study = new Study(ui);
+  // temps de parole (micro maintenu), pour le tableau de progrès
+  let talkStart = 0;
+  bus.on('speech:start', () => { talkStart = performance.now(); });
+  bus.on('speech:end', () => { if (talkStart) trackActivity({ talk: Math.min(60, (performance.now() - talkStart) / 1000) }); talkStart = 0; });
   // réutiliser la phrase du jour dans une vraie conversation rapporte un bonus
   bus.on('dialogue:intent', ({ playerText }) => {
     if (checkPhraseReuse(playerText, gameDay())) bus.emit('notify', { text: '💬 Phrase du jour réutilisée !', kind: 'quest', sub: 'Bravo, tu l\'as placée dans une vraie conversation.' });
