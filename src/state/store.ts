@@ -93,6 +93,8 @@ export interface StudyState {
   phraseDay: number; phraseUsedDay: number;
   /** Fiches de grammaire dont le petit test est réussi. */
   grammar: string[];
+  /** Quiz du comparateur darija / arabe standard : bonnes réponses / questions. */
+  cmpRight: number; cmpTotal: number;
 }
 
 export const defaultSettings: Settings = {
@@ -145,7 +147,7 @@ export const initialState = (): GameState => ({
   stats: { conversations: 0, perfectReplies: 0, wordsSpoken: 0, helpUsed: 0, encounters: 0 },
   position: { x: 0, y: 0, z: 0, interior: null, yaw: 0 },
   waypoint: null,
-  study: { lastDay: 0, sessions: 0, quizRight: 0, quizTotal: 0, letters: [], dictRight: 0, dictTotal: 0, oralCount: 0, oralBest: 0, phraseDay: 0, phraseUsedDay: 0, grammar: [] },
+  study: { lastDay: 0, sessions: 0, quizRight: 0, quizTotal: 0, letters: [], dictRight: 0, dictTotal: 0, oralCount: 0, oralBest: 0, phraseDay: 0, phraseUsedDay: 0, grammar: [], cmpRight: 0, cmpTotal: 0 },
   activity: {},
   settings: { ...defaultSettings },
 });

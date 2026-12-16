@@ -235,6 +235,15 @@ export function checkPhraseReuse(text: string, day: number): boolean {
   return true;
 }
 
+/** Quiz du comparateur darija ↔ arabe standard. */
+export function recordCompare(ok: boolean): void {
+  trackActivity({ reviews: 1 });
+  setState((s) => ({ study: { ...s.study, cmpRight: s.study.cmpRight + (ok ? 1 : 0), cmpTotal: s.study.cmpTotal + 1 } }));
+  addSkill('vocabulary', ok ? 0.5 : 0.1);
+  if (ok) addXp(3, 'Comparateur');
+  if (getState().study.cmpRight >= 30) awardBadge('bilingue', 'Bilingue : 30 équivalences trouvées');
+}
+
 /** Petit test d'une fiche de grammaire réussi : XP la première fois, badge quand tout est fait. */
 export function passGrammar(id: string, total: number): boolean {
   const st = getState().study;

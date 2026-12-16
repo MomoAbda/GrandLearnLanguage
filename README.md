@@ -80,7 +80,7 @@ Désactivé par défaut, et **aucun enregistrement n'est fourni**. Pour l'active
 | Micro (push-to-talk) | maintenir Espace ou V | A | maintenir 🎙 |
 | Aide (phrase modèle) | H | B | bouton 💡 |
 | Carte · Journal · Sac · Téléphone | M · J · Tab · P | Select · Y · RB · LB | 🗺 · 🎯 · 🎒 · 📱 |
-| Réviser (cartes, quiz, dictée, grammaire, progrès…) | R | — | 🃏 |
+| Réviser (cartes, quiz, dictée, grammaire, comparateur, progrès…) | R | — | 🃏 |
 | Loupe (lire les panneaux) · Photo | L · F2 | — | 🔍 · — |
 | Menu / quitter un dialogue | Échap | Start | Quitter ✕ |
 
@@ -99,6 +99,7 @@ Désactivé par défaut, et **aucun enregistrement n'est fourni**. Pour l'active
 - **Phrase du jour** : chaque matin de jeu, un voisin envoie une expression utile par SMS (téléphone) ; elle s'affiche aussi en tête de la révision du jour, avec « M'entraîner à la dire ». La placer dans une vraie conversation le jour même rapporte +25 XP.
 - **Alphabet interactif** : les 28 lettres (+ ة ء ى لا, et ڨ ڤ en darija), leur nom prononcé, le son expliqué en français, la translittération et l'arabizi (3, 7, 9…), les 4 formes selon la position, un mot d'exemple vocalisé ; les voyelles courtes (fatha, kasra, damma, sukun, shadda, tanwin), les voyelles longues, et un **quiz des lettres** (voir → son, entendre → lettre).
 - **Fiches de grammaire** (📘) : 9 fiches courtes — pronoms, présent, « être », « avoir », négation, possessifs, questions, nombres, article — avec un tableau à écouter case par case, des astuces en français, des exemples tirés des conversations de la ville, puis un petit test « complète la phrase ». Tout juste = fiche validée (+20 XP la première fois).
+- **Comparateur darija ↔ arabe standard** (⚖️ Comparer) : les 11 grandes différences expliquées en français (mots interrogatifs, négation ma…ch, kayen/makach, rani, conjugaison n-/a-, futur, sons qui glissent, ta3, emprunts au français, fins de mots), puis plus de 200 mots, phrases et formes de grammaire côte à côte — chaque variété écoutable avec sa propre voix, mots communs surlignés, verdict « pareil / proche / différent », recherche en français, arabizi ou arabe. Un quiz : retrouver l'équivalent dans l'autre variété, ou reconnaître si une phrase est en darija ou en standard. En conversation, la bulle d'un mot indique aussi comment on le dit dans l'autre variété.
 - **Tableau de progrès** (📈, aussi dans l'onglet Progrès du téléphone) : mots appris et acquis, série de jours, minutes de parole, avancée vers le niveau CECRL suivant, XP des 14 derniers jours (survol ou toucher d'une barre pour le détail, tableau des chiffres), mémoire des mots par boîte, taux de réussite par exercice, compétences, vocabulaire par thème et badges, avec un conseil sur quoi travailler ensuite.
 
 Le **marchandage** est un mini-jeu de dialogue (une seule baisse par article, −20 % max, validée par le moteur).

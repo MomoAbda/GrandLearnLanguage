@@ -14,7 +14,8 @@ import { getPack } from '../language/registry';
 import { recorder } from '../speech/Recorder';
 import { normalize } from '../language/util';
 import { bus } from '../core/EventBus';
-import { arDisplay } from '../language/display';
+import { arDisplay, arDisplayFor } from '../language/display';
+import { otherVariety } from '../language/compare';
 import { learnWord } from '../state/progression';
 import { tts } from '../speech/Tts';
 import type { VocabEntry } from '../language/types';
@@ -155,6 +156,18 @@ export class DialoguePanel implements DialogueView {
     return span;
   }
 
+  /** Équivalent dans l'autre variété (darija ↔ arabe standard), à écouter. */
+  private otherLine(v: VocabEntry): HTMLElement | null {
+    const lang = getState().lang;
+    const o = otherVariety(v.id, lang);
+    if (!o || normalize(o.side.ar) === normalize(v.ar)) return null;
+    return h('div', { class: 'word-other' },
+      h('span', { class: 'lbl' }, `${o.label} : `),
+      h('bdi', { class: 'ar', dir: 'rtl', lang: 'ar' }, arDisplayFor(o.side, o.lang)),
+      getState().settings.showTranslit ? h('span', { class: 'tr' }, ` (${o.side.tr})`) : null,
+      h('button', { class: 'icon-btn', 'aria-label': `Écouter : ${o.label.toLowerCase()}`, onclick: (e: Event) => { e.stopPropagation(); void tts.speak(o.side.ar.replace(/\s*\/\s*/g, '، '), { lang: o.lang }); } }, '🔊'));
+  }
+
   private showWord(v: VocabEntry, anchor: HTMLElement): void {
     const s = getState().settings;
     const inBook = v.id in getState().vocab;
@@ -171,6 +184,7 @@ export class DialoguePanel implements DialogueView {
       s.showTranslit ? h('div', { class: 'tr' }, v.tr) : null,
       h('div', { class: 'fr' }, v.fr),
       v.note ? h('small', {}, v.note) : null,
+      this.otherLine(v),
       h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => void tts.speak(v.ar.replace(/\s*\/\s*/g, '، ')) }, '🔊'), addBtn));
     this.wordPop.classList.remove('hidden');
     const r = anchor.getBoundingClientRect();

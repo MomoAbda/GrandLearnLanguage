@@ -16,7 +16,7 @@ const THEMES: Record<string, string> = {
 };
 const BADGES: Record<string, string> = {
   first_quest: 'Premier pas dans la Casbah', five_quests: 'Enfant du quartier', no_help: 'Sans les petites roues', sociable: 'Sociable', papillon: 'Papillon social',
-  streak7: 'Une semaine en ville', study5: 'Élève assidu·e', alphabet: 'Alphabet maîtrisé', oral90: 'Accent du quartier', grammar: 'Grammairien·ne du quartier',
+  streak7: 'Une semaine en ville', study5: 'Élève assidu·e', alphabet: 'Alphabet maîtrisé', oral90: 'Accent du quartier', grammar: 'Grammairien·ne du quartier', bilingue: 'Bilingue',
 };
 /** Premier niveau de jeu de chaque palier CECRL (même règle que la progression). */
 const CEFR_START: [Cefr, number][] = [['A1', 1], ['A2', 4], ['B1', 7], ['B2', 11], ['C1', 16]];
@@ -86,6 +86,7 @@ function advice(): string {
   if (st.grammar.length < 3) return 'Fais les premières fiches de grammaire (pronoms, présent, « avoir ») : tu construiras tes propres phrases.';
   if (st.oralCount < 5 || s.skills.pronunciation < 15) return 'Entraîne ta prononciation dans l\'onglet 🎙 Répéter, puis parle aux habitants.';
   if (st.dictTotal < 5) return 'Essaie la dictée : écrire ce qu\'on entend muscle la compréhension.';
+  if (st.cmpTotal < 10 && known >= 20) return 'Ouvre le comparateur (⚖️ Comparer) : tu verras ce qui change entre la rue et les journaux.';
   if (s.stats.conversations < 15) return 'Le plus efficace reste de parler : va voir les marchands et les passants, chaque échange compte.';
   return 'Tout est équilibré, bravo ! Essaie le mode « Immersion » (réglages) pour te passer de traduction.';
 }
@@ -146,6 +147,7 @@ export function renderDashboard(): HTMLElement {
         hbar('Dictée', st.dictRight, st.dictTotal, st.dictTotal ? `${pct(st.dictRight, st.dictTotal)} % (${st.dictTotal})` : '—'),
         hbar('Prononciation', st.oralBest, 1, st.oralCount ? `record ${Math.round(st.oralBest * 100)} %` : '—'),
         hbar('Conversations', Math.min(50, s.stats.conversations), 50, `${s.stats.conversations} / objectif 50 · ${s.stats.perfectReplies} parfaites`),
+        hbar('Darija ↔ standard', st.cmpRight, st.cmpTotal, st.cmpTotal ? `${pct(st.cmpRight, st.cmpTotal)} % (${st.cmpTotal})` : '—'),
         hbar('Grammaire', st.grammar.length, pack.grammar.length, `${st.grammar.length} / ${pack.grammar.length} fiches`),
         hbar('Alphabet', st.letters.length, LETTERS.length, `${st.letters.length} / ${LETTERS.length} lettres`)),
       h('div', { class: 'dash-card' },

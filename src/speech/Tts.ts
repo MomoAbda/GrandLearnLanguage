@@ -10,12 +10,14 @@ import { audio } from '../audio/AudioManager';
 import { getPack } from '../language/registry';
 import { getState } from '../state/store';
 import { llm } from '../ai/LlmClient';
-import type { NpcSheet } from '../data/schemas';
+import type { NpcSheet, LangId } from '../data/schemas';
 
 export interface SpeakOptions {
   npc?: NpcSheet; rate?: number; onAmp?: (a: number) => void;
   /** Voix d'un passant (sans fiche PNJ) : genre et hauteur. */
   gender?: 'f' | 'm'; pitch?: number;
+  /** Forcer la langue (comparateur darija / arabe standard). Par défaut : langue du jeu. */
+  lang?: LangId;
 }
 
 class Tts {
@@ -49,7 +51,7 @@ class Tts {
 
   private async fetchAudio(text: string, opts: SpeakOptions): Promise<AudioBuffer | null> {
     const npc = opts.npc;
-    const pack = getPack();
+    const pack = getPack(opts.lang);
     const voice = npc ? (pack.id === 'ar-dz' ? npc.voice.azureDz : npc.voice.azureMsa) : undefined;
     const key = `${pack.id}|${voice ?? opts.gender ?? "m"}|${text}`;
     const hit = this.cache.get(key);
@@ -106,7 +108,7 @@ class Tts {
   }
 
   private browserSpeak(text: string, rate: number, opts: SpeakOptions): Promise<boolean> {
-    const pack = getPack();
+    const pack = getPack(opts.lang);
     const voice = this.pickVoice(pack.ttsLocale, opts.npc?.voice.gender ?? opts.gender ?? 'm');
     if (!voice) return Promise.resolve(false);
     return new Promise((res) => {

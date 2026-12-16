@@ -14,6 +14,7 @@ import { ITEMS, ITEM_BY_ID } from '../src/data/items';
 import { QUESTS, QUEST_BY_ID } from '../src/data/quests';
 import { PACKS } from '../src/language/registry';
 import { PHONE_ON_START } from '../src/quests/QuestEngine';
+import { allPairs, KEY_DIFFS } from '../src/language/compare';
 
 const errors: string[] = [];
 const warnings: string[] = [];
@@ -139,6 +140,18 @@ if (a && b) {
   const gram = (p: typeof a) => p.grammar.map((g) => g.id).sort().join(',');
   if (gram(a) !== gram(b)) err(`Les fiches de grammaire diffèrent entre ${a.id} et ${b.id}`);
   for (const k of Object.keys(a.quests)) if (!b.quests[k]) warn(`[${b.id}] réplique de quête absente : ${k}`);
+}
+
+// comparateur darija ↔ arabe standard : des paires dans chaque catégorie, des différences illustrées
+{
+  const pairs = allPairs();
+  for (const k of ['mot', 'phrase', 'grammaire'] as const) if (!pairs.some((p) => p.kind === k)) err(`Comparateur : aucune paire « ${k} »`);
+  for (const p of pairs) if (!p.dz.ar.trim() || !p.msa.ar.trim()) err(`Comparateur : paire vide ${p.id}`);
+  for (const d of KEY_DIFFS) {
+    if (!d.examples.length) err(`Comparateur : différence sans exemple ${d.id}`);
+    for (const ex of d.examples) for (const side of [ex.dz, ex.msa]) TripleSchema.parse({ ...side, fr: ex.fr });
+  }
+  console.log(`Comparateur : ${pairs.length} paires, ${KEY_DIFFS.length} grandes différences`);
 }
 
 console.log(`${NPCS.length} PNJ · ${LOCATIONS.length} lieux · ${ITEMS.length} objets · ${QUESTS.length} quêtes`);

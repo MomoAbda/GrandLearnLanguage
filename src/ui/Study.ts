@@ -20,10 +20,11 @@ import { LETTERS, EXTRA_LETTERS, HARAKAT, LONG_VOWELS, letterForms, type Letter 
 import { bus } from '../core/EventBus';
 import { Practice } from './Practice';
 import { Grammar } from './Grammar';
+import { Compare } from './Compare';
 import { renderDashboard } from './Dashboard';
 import { phraseOfDay } from '../language/phrases';
 
-type Tab = 'jour' | 'cartes' | 'quiz' | 'dictee' | 'oral' | 'grammaire' | 'alphabet' | 'progres';
+type Tab = 'jour' | 'cartes' | 'quiz' | 'dictee' | 'oral' | 'grammaire' | 'comparer' | 'alphabet' | 'progres';
 
 type QuizMode = 'listen' | 'read' | 'reverse';
 interface Question { word: VocabEntry; mode: QuizMode; choices: VocabEntry[]; answered: number | null }
@@ -48,6 +49,7 @@ export class Study {
 
   private practice = new Practice(() => this.render());
   private grammar = new Grammar(() => this.render());
+  private compare = new Compare(() => this.render());
 
   constructor(parent: HTMLElement) {
     this.modal = new Modal(parent, 'Réviser', 'مراجعة');
@@ -86,9 +88,10 @@ export class Study {
       { id: 'dictee', label: '✍️ Dictée' },
       { id: 'oral', label: '🎙 Répéter' },
       { id: 'grammaire', label: '📘 Grammaire' },
+      { id: 'comparer', label: '⚖️ Comparer' },
       { id: 'alphabet', label: 'أ ب ت Alphabet' },
       { id: 'progres', label: '📈 Progrès' },
-    ], this.tab, (id) => { this.tab = id as Tab; this.card = null; this.letter = null; this.letterQuiz = null; this.grammar.reset(); this.practice.stop(); this.render(); });
+    ], this.tab, (id) => { this.tab = id as Tab; this.card = null; this.letter = null; this.letterQuiz = null; this.grammar.reset(); this.compare.reset(); this.practice.stop(); this.render(); });
     const b = this.modal.body;
     switch (this.tab) {
       case 'jour': this.daily(b); break;
@@ -97,6 +100,7 @@ export class Study {
       case 'dictee': this.practice.dictation(b); break;
       case 'oral': this.practice.oralTab(b); break;
       case 'grammaire': this.grammar.render(b); break;
+      case 'comparer': this.compare.render(b); break;
       case 'progres': clear(b, renderDashboard()); break;
       case 'alphabet': this.alphabet(b); break;
     }
