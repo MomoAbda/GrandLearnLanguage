@@ -14,7 +14,7 @@ import { arDisplay } from '../language/display';
 
 type Tab = 'messages' | 'carnet' | 'revision' | 'culture' | 'progres' | 'reglages';
 
-export interface PhoneHooks { onStudy(): void; onPhoto(): void; onLangChange(): void; onSave(): void; onQuitToTitle(): void }
+export interface PhoneHooks { onStudy(): void; onPhrase?(): void; onPhoto(): void; onLangChange(): void; onSave(): void; onQuitToTitle(): void }
 
 export class Phone {
   modal: Modal;
@@ -71,7 +71,9 @@ export class Phone {
         h('div', { class: 'ar' }, arDisplay(m)),
         s.settings.showTranslit ? h('div', { class: 'tr' }, m.tr) : null,
         s.settings.helpLevel !== 'immersion' ? h('div', { class: 'fr' }, m.fr) : null,
-        h('button', { class: 'btn small ghost', style: 'margin-top:4px', onclick: () => void tts.speak(m.ar) }, '🔊 Écouter'))));
+        h('div', { style: 'display:flex;gap:6px;margin-top:4px' },
+          h('button', { class: 'btn small ghost', onclick: () => void tts.speak(m.ar) }, '🔊 Écouter'),
+          m.id.startsWith('phrase:') && this.hooks.onPhrase ? h('button', { class: 'btn small gold', onclick: () => { this.modal.close(); this.hooks.onPhrase!(); } }, '🎙 M\'entraîner à la dire') : null))));
   }
 
   private carnet(b: HTMLElement): void {

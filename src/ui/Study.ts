@@ -5,6 +5,7 @@
  *   en alternant cartes et quiz, avec un bonus d'XP une fois par jour de jeu.
  * - Cartes-mémoire : écouter, retourner, noter « oublié / hésité / je savais ».
  * - Quiz : écouter (ou lire) un mot et choisir la bonne traduction parmi 4, ou l'inverse.
+ * - Dictée et répétition orale (voir Practice.ts), phrase du jour.
  * - Alphabet : les 28 lettres, leurs formes, leur son, les voyelles, et un quiz des lettres.
  */
 import { Modal } from './Modal';
@@ -17,8 +18,10 @@ import { tts } from '../speech/Tts';
 import { arDisplay } from '../language/display';
 import { LETTERS, EXTRA_LETTERS, HARAKAT, LONG_VOWELS, letterForms, type Letter } from '../language/alphabet';
 import { bus } from '../core/EventBus';
+import { Practice } from './Practice';
+import { phraseOfDay } from '../language/phrases';
 
-type Tab = 'jour' | 'cartes' | 'quiz' | 'alphabet';
+type Tab = 'jour' | 'cartes' | 'quiz' | 'dictee' | 'oral' | 'alphabet';
 
 type QuizMode = 'listen' | 'read' | 'reverse';
 interface Question { word: VocabEntry; mode: QuizMode; choices: VocabEntry[]; answered: number | null }
@@ -41,9 +44,21 @@ export class Study {
   private letter: Letter | null = null;
   private letterQuiz: { target: Letter; choices: Letter[]; answered: number | null; right: number; n: number } | null = null;
 
+  private practice = new Practice(() => this.render());
+
   constructor(parent: HTMLElement) {
     this.modal = new Modal(parent, 'Réviser', 'مراجعة');
-    this.modal.onClose = () => tts.stop();
+    this.modal.onClose = () => { this.practice.stop(); };
+    // micro de la répétition orale au clavier (Espace maintenu)
+    window.addEventListener('keydown', (e) => { if (this.modal.isOpen && this.tab === 'oral') this.practice.keyDown?.(e); });
+    window.addEventListener('keyup', (e) => { if (this.modal.isOpen && this.tab === 'oral') this.practice.keyUp?.(e); });
+  }
+
+  /** Ouvre la répétition orale sur la phrase du jour. */
+  repeatPhraseOfDay(): void {
+    const p = phraseOfDay(gameDay());
+    if (p) this.practice.setOralPhrase(p);
+    this.open('oral');
   }
 
   /** Nombre d'éléments proposés par la révision du matin (0 si déjà faite aujourd'hui). */
@@ -65,13 +80,17 @@ export class Study {
       { id: 'jour', label: `☀️ Révision du jour${getState().study.lastDay === gameDay() ? ' ✓' : ''}` },
       { id: 'cartes', label: `🃏 Cartes${due ? ` (${due})` : ''}` },
       { id: 'quiz', label: '🎧 Quiz' },
+      { id: 'dictee', label: '✍️ Dictée' },
+      { id: 'oral', label: '🎙 Répéter' },
       { id: 'alphabet', label: 'أ ب ت Alphabet' },
-    ], this.tab, (id) => { this.tab = id as Tab; this.card = null; this.letter = null; this.letterQuiz = null; tts.stop(); this.render(); });
+    ], this.tab, (id) => { this.tab = id as Tab; this.card = null; this.letter = null; this.letterQuiz = null; this.practice.stop(); this.render(); });
     const b = this.modal.body;
     switch (this.tab) {
       case 'jour': this.daily(b); break;
       case 'cartes': this.cards(b); break;
       case 'quiz': this.quizTab(b); break;
+      case 'dictee': this.practice.dictation(b); break;
+      case 'oral': this.practice.oralTab(b); break;
       case 'alphabet': this.alphabet(b); break;
     }
   }
@@ -112,7 +131,10 @@ export class Study {
     if (!s) {
       const q = dailyQueue();
       const doneToday = st.lastDay === today;
-      clear(b, h('div', { class: 'flash' },
+      const pd = st.phraseDay === today ? phraseOfDay(today) : null;
+      clear(b,
+        pd ? this.practice.phraseCard(pd, st.phraseUsedDay === today, () => this.repeatPhraseOfDay()) : null,
+        h('div', { class: 'flash' },
         h('h3', {}, doneToday ? '✅ Révision du jour terminée' : '☀️ Révision du matin'),
         h('p', { class: 'fr' }, doneToday
           ? 'Bravo ! Tu peux refaire une séance pour le plaisir (sans bonus) ou réviser les cartes restantes.'

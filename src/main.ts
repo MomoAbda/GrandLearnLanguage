@@ -15,7 +15,7 @@ import { Engine } from './core/Engine';
 import { physics } from './core/Physics';
 import { bus } from './core/EventBus';
 import { getState, setState, store, gameHour, gameDay, defaultSettings } from './state/store';
-import { touchStreak } from './state/progression';
+import { touchStreak, deliverPhraseOfDay, checkPhraseReuse } from './state/progression';
 import { saveManager } from './save/SaveManager';
 import { getPack } from './language/registry';
 import { MAT } from './world/Materials';
@@ -181,9 +181,14 @@ async function boot(): Promise<void> {
   const journal = new Journal(ui);
   const inventory = new Inventory(ui);
   const study = new Study(ui);
+  // réutiliser la phrase du jour dans une vraie conversation rapporte un bonus
+  bus.on('dialogue:intent', ({ playerText }) => {
+    if (checkPhraseReuse(playerText, gameDay())) bus.emit('notify', { text: '💬 Phrase du jour réutilisée !', kind: 'quest', sub: 'Bravo, tu l\'as placée dans une vraie conversation.' });
+  });
   hud.onStudy = () => { if (playing && !dialogue.isOpen && modalCount === 0) study.open(); };
   const phone = new Phone(ui, {
     onStudy: () => study.open(),
+    onPhrase: () => study.repeatPhraseOfDay(),
     onPhoto: () => setPhotoMode(true),
     onLangChange: () => { city.refreshSigns(); interiors.refreshSigns(); vendors.refreshSigns(); bus.emit('notify', { text: `Langue : ${getPack().label}`, kind: 'info' }); },
     onSave: () => { void saveManager.save().then(() => bus.emit('notify', { text: '💾 Partie sauvegardée', kind: 'info' })); },
@@ -622,6 +627,8 @@ async function boot(): Promise<void> {
         touch?.setBadges(pending, unread);
         hud.setStudy(pending);
         const day = gameDay();
+        // phrase du jour : envoyée chaque matin par un voisin (après le tutoriel)
+        if (gameHour() >= 6 && s.study.phraseDay !== day && !busy && s.quests.flags['tutorial:done']) deliverPhraseOfDay(day);
         if (day !== remindedDay && gameHour() >= 6 && s.study.lastDay !== day && pending > 0 && !busy && s.quests.flags['tutorial:done']) {
           remindedDay = day;
           bus.emit('notify', { text: `☀️ Révision du matin : ${pending} mot(s)`, kind: 'word', sub: touch ? 'Touche 🃏 Réviser — 2 minutes, bonus d\'XP.' : 'Appuie sur R — 2 minutes, bonus d\'XP.' });

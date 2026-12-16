@@ -6,6 +6,8 @@ import { bus } from '../core/EventBus';
 import { getState, setState, XP_PER_LEVEL, type SrsCard, type Cefr } from './store';
 import { getPack, vocabById } from '../language/registry';
 import { ITEM_BY_ID } from '../data/items';
+import { phraseOfDay } from '../language/phrases';
+import { scorePronunciation } from '../speech/Pronunciation';
 
 /** Intervalles SRS en minutes de jeu par boîte (≈ 1 journée de jeu = 24 min réelles). */
 const SRS_INTERVALS = [0, 60, 240, 720, 1440, 4320];
@@ -163,6 +165,53 @@ export function completeDaily(day: number, right: number, total: number): boolea
 export function recordQuiz(ok: boolean): void {
   setState((s) => ({ study: { ...s.study, quizRight: s.study.quizRight + (ok ? 1 : 0), quizTotal: s.study.quizTotal + 1 } }));
   addSkill('listening', ok ? 0.4 : 0);
+}
+
+export function recordDictation(score: number): void {
+  const ok = score >= 0.75;
+  setState((s) => ({ study: { ...s.study, dictRight: s.study.dictRight + (ok ? 1 : 0), dictTotal: s.study.dictTotal + 1 } }));
+  addSkill('listening', ok ? 0.8 : 0.2);
+  if (ok) addXp(score >= 0.95 ? 6 : 4, 'Dictée');
+}
+
+export function recordOral(score: number): void {
+  setState((s) => ({ study: { ...s.study, oralCount: s.study.oralCount + 1, oralBest: Math.max(s.study.oralBest, score) } }));
+  addSkill('pronunciation', score * 1.2);
+  addSkill('speaking', score * 0.6);
+  if (score >= 0.7) addXp(score >= 0.9 ? 6 : 4, 'Prononciation');
+  if (score >= 0.9) awardBadge('oral90', 'Accent du quartier');
+}
+
+/** Voisins qui envoient la phrase du jour, à tour de rôle. */
+const PHRASE_SENDERS = ['Khalti Fatiha', 'Ustadha Amina', 'Rachid', 'Yacine', 'Nadia', 'El Hadj Moussa', 'Sofiane'];
+
+/** Envoie la phrase du jour (message + notification). Une fois par jour de jeu. */
+export function deliverPhraseOfDay(day: number): boolean {
+  const st = getState().study;
+  if (st.phraseDay === day) return false;
+  const p = phraseOfDay(day);
+  if (!p) return false;
+  const from = PHRASE_SENDERS[day % PHRASE_SENDERS.length];
+  setState((s) => ({
+    study: { ...s.study, phraseDay: day },
+    messages: [{ id: `phrase:${day}`, from: `${from} · phrase du jour`, ar: p.line.ar, tr: p.line.tr, fr: `${p.line.fr} (${p.context})`, read: false, t: s.clock }, ...s.messages].slice(0, 60),
+  }));
+  bus.emit('notify', { text: '💬 Phrase du jour', kind: 'word', sub: `${p.line.ar} — ${p.line.fr.replace(/[.!…]+$/, "")}. Dis-la à quelqu'un aujourd'hui : bonus d'XP !` });
+  bus.emit('sfx', { name: 'notify' });
+  return true;
+}
+
+/** Le joueur a-t-il réutilisé la phrase du jour dans une vraie conversation ? (bonus une fois par jour) */
+export function checkPhraseReuse(text: string, day: number): boolean {
+  const st = getState().study;
+  if (st.phraseDay !== day || st.phraseUsedDay === day) return false;
+  const p = phraseOfDay(day);
+  if (!p || scorePronunciation(p.line, text, 0.8).score < 0.6) return false;
+  setState((s) => ({ study: { ...s.study, phraseUsedDay: day } }));
+  addXp(25, 'Phrase du jour réutilisée');
+  addSkill('speaking', 2);
+  bus.emit('fx:celebrate', { big: false });
+  return true;
 }
 
 export function masterLetter(ch: string): void {

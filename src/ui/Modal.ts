@@ -12,6 +12,7 @@ export class Modal {
   private titleEl = h('h2');
   private arEl = h('span', { class: 'ar' });
   isOpen = false;
+  private openedAt = 0;
   onClose: (() => void) | null = null;
 
   constructor(parent: HTMLElement, title: string, titleAr = '') {
@@ -24,6 +25,10 @@ export class Modal {
       this.tabsEl, this.body);
     this.bg = h('div', { class: 'modal-bg hidden' }, this.box);
     this.bg.addEventListener('mousedown', (e) => { if (e.target === this.bg) this.close(); });
+    // « clic fantôme » au doigt : le toucher qui a ouvert la fenêtre ne doit pas activer ce qui apparaît dessous
+    const guard = (e: Event) => { if (performance.now() - this.openedAt < 400) { e.stopPropagation(); e.preventDefault(); } };
+    this.bg.addEventListener('click', guard, true);
+    this.bg.addEventListener('mousedown', guard, true);
     parent.append(this.bg);
   }
 
@@ -34,6 +39,7 @@ export class Modal {
   open(): void {
     if (this.isOpen) return;
     this.isOpen = true;
+    this.openedAt = performance.now();
     this.bg.classList.remove('hidden');
     bus.emit('ui:modal', { open: true });
     bus.emit('sfx', { name: 'open' });
