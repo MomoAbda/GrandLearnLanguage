@@ -26,6 +26,8 @@ export class Hud {
   private chatters: { el: HTMLElement; pos: THREE.Vector3; t: number }[] = [];
   private comboTimer = 0;
   private hintBar = h('div', { class: 'hint-bar' });
+  private studyChip = h('button', { class: 'study-chip hidden', title: 'Réviser (R)' });
+  onStudy: (() => void) | null = null;
 
   constructor(parent: HTMLElement) {
     const stat = (label: string, el: HTMLElement) => h('div', { class: 'hud-stat' }, el, h('small', {}, label));
@@ -37,10 +39,12 @@ export class Hud {
             h('div', { class: 'xpbar', title: 'Expérience' }, this.xpFill),
             h('div', { class: 'needs' },
               h('div', { class: 'need', title: 'Faim (mange : Tab)' }, this.hunger),
-              h('div', { class: 'need', title: 'Énergie (café, thé)' }, this.energy))))),
+              h('div', { class: 'need', title: 'Énergie (café, thé)' }, this.energy)))),
+        this.studyChip),
       this.objective, this.comboEl, this.promptEl, this.toasts, this.hintBar,
     );
-    this.hintBar.innerHTML = '<span class="key">E</span> parler/entrer · <span class="key">Espace</span> micro · <span class="key">M</span> carte · <span class="key">J</span> journal · <span class="key">Tab</span> sac · <span class="key">P</span> téléphone · <span class="key">L</span> loupe · <span class="key">Échap</span> menu';
+    this.hintBar.innerHTML = '<span class="key">E</span> parler/entrer · <span class="key">Espace</span> micro · <span class="key">M</span> carte · <span class="key">J</span> journal · <span class="key">Tab</span> sac · <span class="key">P</span> téléphone · <span class="key">L</span> loupe · <span class="key">R</span> réviser · <span class="key">Échap</span> menu';
+    this.studyChip.addEventListener('click', () => this.onStudy?.());
     parent.append(this.root);
     store.subscribe(() => this.refresh());
     this.refresh();
@@ -83,6 +87,13 @@ export class Hud {
   }
 
   setVisible(v: boolean): void { this.root.style.display = v ? '' : 'none'; }
+
+  /** Pastille « 🃏 N à réviser » (cliquable) ; masquée quand tout est à jour. */
+  setStudy(n: number): void {
+    const t = `🃏 ${n} à réviser`;
+    if (this.studyChip.textContent !== t) this.studyChip.textContent = t;
+    this.studyChip.classList.toggle('hidden', n === 0);
+  }
 
   toast(text: string, kind: string, sub?: string): void {
     const el = h('div', { class: `toast ${kind}` }, h('b', {}, text), sub ? h('small', { class: /[؀-ۿ]/.test(sub) ? 'ar' : '' }, sub) : null);

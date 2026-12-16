@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { Engine } from './core/Engine';
 import { physics } from './core/Physics';
 import { bus } from './core/EventBus';
-import { getState, setState, store, gameHour, defaultSettings } from './state/store';
+import { getState, setState, store, gameHour, gameDay, defaultSettings } from './state/store';
 import { touchStreak } from './state/progression';
 import { saveManager } from './save/SaveManager';
 import { getPack } from './language/registry';
@@ -56,6 +56,7 @@ import { TitleScreen, applyProfile } from './ui/TitleScreen';
 import { Loupe } from './ui/Loupe';
 import { Tutorial } from './ui/Tutorial';
 import { TouchControls, isTouchDevice } from './ui/TouchControls';
+import { Study } from './ui/Study';
 import { Vendors, type Vendor } from './ai/Vendors';
 import { Birds } from './world/Birds';
 import { updateWind } from './world/Wind';
@@ -179,7 +180,10 @@ async function boot(): Promise<void> {
   mapScreen.setPathProvider(() => gps.path);
   const journal = new Journal(ui);
   const inventory = new Inventory(ui);
+  const study = new Study(ui);
+  hud.onStudy = () => { if (playing && !dialogue.isOpen && modalCount === 0) study.open(); };
   const phone = new Phone(ui, {
+    onStudy: () => study.open(),
     onPhoto: () => setPhotoMode(true),
     onLangChange: () => { city.refreshSigns(); interiors.refreshSigns(); vendors.refreshSigns(); bus.emit('notify', { text: `Langue : ${getPack().label}`, kind: 'info' }); },
     onSave: () => { void saveManager.save().then(() => bus.emit('notify', { text: '💾 Partie sauvegardée', kind: 'info' })); },
@@ -483,6 +487,8 @@ async function boot(): Promise<void> {
   let lastHungerWarn = 0;
   const camDir = new THREE.Vector3();
   let titleT = 0;
+  let badgeAcc = 1;
+  let remindedDay = 0;
 
   engine.addSystem({
     update(dt) {
@@ -520,7 +526,9 @@ async function boot(): Promise<void> {
           else if (input.wasPressed('pause')) phone.open('reglages');
           else if (input.wasPressed('loupe')) loupe.toggle();
           else if (input.wasPressed('photo')) setPhotoMode(true);
-        } else if (input.wasPressed('map') && mapScreen.modal.isOpen) mapScreen.modal.close();
+          else if (input.wasPressed('study')) study.open();
+        } else if (input.wasPressed('study') && study.modal.isOpen) study.modal.close();
+        else if (input.wasPressed('map') && mapScreen.modal.isOpen) mapScreen.modal.close();
         else if (input.wasPressed('journal') && journal.modal.isOpen) journal.modal.close();
         else if (input.wasPressed('inventory') && inventory.modal.isOpen) inventory.modal.close();
         else if (input.wasPressed('phone') && phone.modal.isOpen) phone.modal.close();
@@ -601,8 +609,25 @@ async function boot(): Promise<void> {
       // --- invite d'interaction
       if (!busy && !photoMode) {
         const it = findInteraction();
-        hud.setPrompt(it ? `<span class="key">E</span>${it.label}` : null);
-      } else hud.setPrompt(null);
+        if (touch) touch.setAction(it ? it.label.replace(/<span class="ar">[^<]*<\/span>/g, '').trim() : null);
+        else hud.setPrompt(it ? `<span class="key">E</span>${it.label}` : null);
+      } else { hud.setPrompt(null); touch?.setAction(null); }
+
+      // --- révision du matin : rappel à chaque nouveau jour de jeu (dès 6 h) et badges
+      badgeAcc += dt;
+      if (badgeAcc > 1) {
+        badgeAcc = 0;
+        const pending = study.pending();
+        const unread = s.messages.filter((m) => !m.read).length;
+        touch?.setBadges(pending, unread);
+        hud.setStudy(pending);
+        const day = gameDay();
+        if (day !== remindedDay && gameHour() >= 6 && s.study.lastDay !== day && pending > 0 && !busy && s.quests.flags['tutorial:done']) {
+          remindedDay = day;
+          bus.emit('notify', { text: `☀️ Révision du matin : ${pending} mot(s)`, kind: 'word', sub: touch ? 'Touche 🃏 Réviser — 2 minutes, bonus d\'XP.' : 'Appuie sur R — 2 minutes, bonus d\'XP.' });
+          bus.emit('sfx', { name: 'notify' });
+        }
+      }
 
       // --- GPS, HUD, minimap, loupe
       updateObjective(dt);
@@ -623,13 +648,38 @@ async function boot(): Promise<void> {
     if (playing && !touch && !dialogue.isOpen && modalCount === 0) engine.input.requestPointerLock();
   });
   // l'audio ne peut démarrer qu'après un geste utilisateur
+  // (iOS : seuls touchend / click comptent comme geste pour l'audio et la synthèse vocale)
+  const gestures = ['pointerdown', 'touchend', 'click', 'keydown'] as const;
   const unlockAudio = () => {
     audio.unlock();
-    window.removeEventListener('pointerdown', unlockAudio);
-    window.removeEventListener('keydown', unlockAudio);
+    if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+    gestures.forEach((g) => window.removeEventListener(g, unlockAudio));
   };
-  window.addEventListener('pointerdown', unlockAudio);
-  window.addEventListener('keydown', unlockAudio);
+  gestures.forEach((g) => window.addEventListener(g, unlockAudio));
+
+  // clavier virtuel (mobile) : on remonte le dialogue au-dessus du clavier
+  const vv = window.visualViewport;
+  if (vv) {
+    const onVv = () => {
+      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty('--kb', `${kb}px`);
+      document.body.classList.toggle('kb-open', kb > 80);
+    };
+    vv.addEventListener('resize', onVv);
+    vv.addEventListener('scroll', onVv);
+  }
+  // iOS fait défiler la page quand un champ prend le focus : on la recale
+  document.addEventListener('focusout', () => setTimeout(() => window.scrollTo(0, 0), 60));
+
+  // contexte WebGL perdu (mémoire saturée sur téléphone) : on sauvegarde et on propose de recharger
+  engine.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    void saveManager.save();
+    ui.append(h('div', { class: 'loading', style: 'z-index:50' },
+      h('b', {}, 'Le téléphone a manqué de mémoire graphique.'),
+      h('small', {}, 'Ta partie est sauvegardée. Passe la qualité en « Basse » dans les réglages si cela se reproduit.'),
+      h('button', { class: 'btn gold', onclick: () => location.reload() }, 'Recharger')));
+  });
   initSfx();
   void llm.health();
 

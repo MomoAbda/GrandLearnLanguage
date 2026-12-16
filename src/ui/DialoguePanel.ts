@@ -15,6 +15,9 @@ import { recorder } from '../speech/Recorder';
 import { normalize } from '../language/util';
 import { bus } from '../core/EventBus';
 import { arDisplay } from '../language/display';
+import { learnWord } from '../state/progression';
+import { tts } from '../speech/Tts';
+import type { VocabEntry } from '../language/types';
 
 const EMOJI_FREE_EMOTION: Record<Emotion, string> = {
   neutral: '', happy: '♪', laugh: 'ha ha', surprised: '!', confused: '?', annoyed: '#', sad: '…', love: '♥', thinking: '···',
@@ -37,6 +40,8 @@ export class DialoguePanel implements DialogueView {
   private mgr!: DialogueManager;
   private raf = 0;
   private selected: Triple | null = null;
+  /** Fiche d'un mot touché dans une réplique (traduction, écoute, ajout au carnet). */
+  private wordPop = h('div', { class: 'word-pop hidden' });
 
   constructor(parent: HTMLElement) {
     this.root = h('div', { class: 'dialogue hidden' });
@@ -54,6 +59,8 @@ export class DialoguePanel implements DialogueView {
     this.mic.addEventListener('pointerdown', down);
     this.mic.addEventListener('pointerup', up);
     this.mic.addEventListener('pointerleave', (e) => { if ((e as PointerEvent).buttons) up(e); });
+    this.mic.addEventListener('pointercancel', up);
+    this.mic.addEventListener('contextmenu', (e) => e.preventDefault());
     const controls = h('div', { class: 'dlg-controls panel' },
       this.mic,
       h('div', { style: 'flex:1;display:flex;flex-direction:column;gap:6px;min-width:0' },
@@ -64,7 +71,15 @@ export class DialoguePanel implements DialogueView {
         h('button', { class: 'btn small', onclick: () => this.mgr.repeat(false) }, '🔁 Répéter'),
         h('button', { class: 'btn small', onclick: () => this.mgr.repeat(true) }, '🐢 Lentement')),
     );
-    this.root.append(this.head, this.npcBox, this.partialBox, this.playerBox, this.fbBox, this.hintBox, this.suggBox, controls, this.kbdMsg);
+    document.addEventListener('pointerdown', (e) => {
+      const t = e.target as HTMLElement;
+      if (!this.wordPop.contains(t) && !t.classList?.contains('w')) this.wordPop.classList.add('hidden');
+    });
+    parent.append(this.wordPop);
+    // deux colonnes sur téléphone à l'horizontale (texte à gauche, réponses à droite) ; transparentes ailleurs
+    this.root.append(this.head,
+      h('div', { class: 'dlg-main' }, this.npcBox, this.partialBox, this.playerBox, this.fbBox, this.hintBox),
+      h('div', { class: 'dlg-side' }, this.suggBox, controls, this.kbdMsg));
     parent.append(this.root);
     this.drawWave(false);
   }
@@ -77,9 +92,9 @@ export class DialoguePanel implements DialogueView {
       h('span', { class: 'ar' }, info.nameAr),
       h('span', { class: 'role' }, info.role),
       this.thinkingEl,
-      h('button', { class: 'btn small ghost close', onclick: () => this.mgr.close() }, 'Quitter (Échap)'),
+      h('button', { class: 'btn small ghost close', onclick: () => this.mgr.close() }, document.body.classList.contains('is-touch') ? 'Quitter ✕' : 'Quitter (Échap)'),
     );
-    clear(this.npcBox, h('div', { class: 'fr' }, info.ambient ? '' : 'Parle-lui ! Maintiens Espace (ou le micro) pour parler.'));
+    clear(this.npcBox, h('div', { class: 'fr' }, info.ambient ? '' : document.body.classList.contains('is-touch') ? 'Parle-lui ! Maintiens le micro 🎙 pour parler, ou touche une suggestion.' : 'Parle-lui ! Maintiens Espace (ou le micro) pour parler.'));
     this.playerBox.classList.add('hidden');
     this.fbBox.classList.add('hidden');
     this.hintBox.classList.add('hidden');
@@ -91,23 +106,81 @@ export class DialoguePanel implements DialogueView {
   }
 
   close(): void {
+    this.wordPop.classList.add('hidden');
     this.root.classList.add('hidden');
     document.body.classList.remove('dlg-open');
     this.input.blur();
     cancelAnimationFrame(this.raf);
   }
 
-  /** Découpe la phrase arabe en mots survolables (traduction du glossaire). */
+  /**
+   * Découpe la phrase arabe en mots du glossaire, surlignés et cliquables :
+   * doré = déjà dans le carnet, bleu = nouveau mot. Les expressions de 2-3 mots
+   * (« السلام عليكم ») sont reconnues d'un bloc ; و / ال collés sont tolérés.
+   */
   private arWords(line: Triple): HTMLElement {
     const pack = getPack();
+    const known = getState().vocab;
     const span = h('div', { class: 'ar' });
-    for (const w of arDisplay(line).split(/(\s+)/)) {
+    const forms = (e: VocabEntry) => e.ar.split('/').map((f) => normalize(f).trim()).filter(Boolean);
+    const find = (txt: string) => {
+      const n = normalize(txt).trim();
+      if (!n) return undefined;
+      const cands = [n, n.replace(/^و/, ''), n.replace(/^(و?)ال/, '')];
+      return pack.vocab.find((e) => forms(e).some((f) => cands.includes(f) || cands.includes(f.replace(/^ال/, ''))));
+    };
+    const toks = arDisplay(line).split(/(\s+)/);
+    for (let i = 0; i < toks.length; i++) {
+      const w = toks[i];
       if (!w.trim()) { span.append(w); continue; }
-      const n = normalize(w).trim();
-      const v = pack.vocab.find((e) => e.ar.split('/').some((f) => normalize(f).trim() === n));
-      span.append(v ? h('span', { class: 'w', title: `${v.tr} — ${v.fr}` }, w) : w);
+      let hit: VocabEntry | undefined;
+      let used = 1;
+      // expressions multi-mots d'abord (jusqu'à 3 mots)
+      for (const k of [3, 2]) {
+        const piece = toks.slice(i, i + k * 2 - 1);
+        if (piece.length < k * 2 - 1) continue;
+        const v = find(piece.join(''));
+        if (v) { hit = v; used = k * 2 - 1; break; }
+      }
+      if (!hit) hit = find(w.replace(/[؟?!.,،:]/g, ''));
+      const text = toks.slice(i, i + used).join('');
+      if (hit) {
+        const v = hit;
+        const el = h('span', { class: `w${v.id in known ? '' : ' new'}` }, text);
+        el.addEventListener('click', (e) => { e.stopPropagation(); this.showWord(v, el); });
+        span.append(el);
+      } else span.append(text);
+      i += used - 1;
     }
     return span;
+  }
+
+  private showWord(v: VocabEntry, anchor: HTMLElement): void {
+    const s = getState().settings;
+    const inBook = v.id in getState().vocab;
+    const addBtn = h('button', { class: `btn small ${inBook ? 'ghost' : 'gold'}`, disabled: inBook }, inBook ? '✓ Dans le carnet' : '＋ Ajouter au carnet');
+    addBtn.addEventListener('click', () => {
+      learnWord(v.id, true);
+      addBtn.textContent = '✓ Dans le carnet';
+      addBtn.className = 'btn small ghost';
+      (addBtn as HTMLButtonElement).disabled = true;
+      anchor.classList.remove('new');
+    });
+    clear(this.wordPop,
+      h('div', { class: 'ar' }, arDisplay({ ar: v.arVoc ?? v.ar, tr: v.tr })),
+      s.showTranslit ? h('div', { class: 'tr' }, v.tr) : null,
+      h('div', { class: 'fr' }, v.fr),
+      v.note ? h('small', {}, v.note) : null,
+      h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => void tts.speak(v.ar.replace(/\s*\/\s*/g, '، ')) }, '🔊'), addBtn));
+    this.wordPop.classList.remove('hidden');
+    const r = anchor.getBoundingClientRect();
+    const pw = Math.min(280, window.innerWidth - 16);
+    this.wordPop.style.width = `${pw}px`;
+    this.wordPop.style.left = `${Math.max(8, Math.min(window.innerWidth - pw - 8, r.left + r.width / 2 - pw / 2))}px`;
+    // au-dessus du mot s'il y a la place, sinon en dessous
+    const ph = this.wordPop.offsetHeight;
+    this.wordPop.style.top = `${r.top - ph - 8 > 8 ? r.top - ph - 8 : Math.min(window.innerHeight - ph - 8, r.bottom + 8)}px`;
+    bus.emit('sfx', { name: 'click' });
   }
 
   npcLine(line: Triple, opts: { emotion: Emotion; words: string[] }): void {
@@ -155,11 +228,13 @@ export class DialoguePanel implements DialogueView {
     const s = getState().settings;
     clear(this.suggBox);
     for (const l of list) {
-      const b = h('button', { class: 'sugg', title: 'Clique pour la choisir comme modèle, puis dis-la (Espace). Double-clic : l\'envoyer telle quelle.' },
+      const b = h('button', { class: 'sugg', title: 'Clique pour la choisir comme modèle, puis dis-la (Espace). Double-clic (ou second toucher) : l\'envoyer telle quelle.' },
         h('span', { class: 'ar' }, arDisplay(l)),
         s.showTranslit ? h('span', { class: 'tr' }, l.tr) : null,
         s.helpLevel === 'full' ? h('span', { class: 'fr' }, l.fr) : null);
       b.addEventListener('click', () => {
+        // au doigt (pas de double-clic) : toucher une suggestion déjà choisie l'envoie
+        if (this.selected === l && document.body.classList.contains('is-touch')) { void this.mgr.playerSays(l.ar, { typed: true }); return; }
         const on = this.selected === l;
         this.selected = on ? null : l;
         [...this.suggBox.children].forEach((c) => c.classList.remove('selected'));
@@ -221,7 +296,7 @@ export class DialoguePanel implements DialogueView {
       c.fillStyle = 'rgba(255,255,255,.45)';
       c.font = '22px Cairo, sans-serif';
       c.textAlign = 'center';
-      c.fillText('Maintiens Espace ou le micro pour parler', W / 2, H / 2 - 10);
+      c.fillText(document.body.classList.contains('is-touch') ? 'Maintiens le micro pour parler' : 'Maintiens Espace ou le micro pour parler', W / 2, H / 2 - 10);
     }
   }
 }

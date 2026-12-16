@@ -112,6 +112,66 @@ export function dueWords(limit = 10): string[] {
   return Object.entries(vocab).filter(([, c]) => c.due <= clock).sort((a, b) => a[1].due - b[1].due).slice(0, limit).map(([id]) => id);
 }
 
+export type Grade = 'again' | 'hard' | 'good';
+
+/**
+ * Révision notée (cartes-mémoire, quiz) : « oublié » renvoie en boîte 1 et revient
+ * très vite, « hésité » garde la boîte avec un intervalle réduit, « je savais » avance.
+ * Un mot jamais vu est ajouté au carnet.
+ */
+export function reviewWord(wordId: string, grade: Grade): void {
+  const s = getState();
+  const prev = s.vocab[wordId];
+  if (!prev) { learnWord(wordId, grade !== 'again', true); return; }
+  const now = s.clock;
+  let card: SrsCard;
+  if (grade === 'good') card = { ...prev, box: Math.min(5, prev.box + 1), due: now + SRS_INTERVALS[Math.min(5, prev.box + 1)], seen: prev.seen + 1, correct: prev.correct + 1 };
+  else if (grade === 'hard') { const box = Math.max(1, prev.box); card = { ...prev, box, due: now + Math.max(20, SRS_INTERVALS[box] / 2), seen: prev.seen + 1 }; }
+  else card = { ...prev, box: 1, due: now + 10, seen: prev.seen + 1 };
+  setState({ vocab: { ...s.vocab, [wordId]: card } });
+  if (grade !== 'again') addSkill('vocabulary', 0.3);
+}
+
+/** Mots pas encore appris, dans l'ordre du niveau (A1 d'abord) : pour la découverte. */
+export function newWords(limit = 5): string[] {
+  const { vocab } = getState();
+  const order = ['A1', 'A2', 'B1', 'B2', 'C1'];
+  return getPack().vocab.filter((v) => !(v.id in vocab)).sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level)).slice(0, limit).map((v) => v.id);
+}
+
+/** Révision du matin : mots dus + quelques nouveaux mots (plus si le carnet est presque vide). */
+export function dailyQueue(): { due: string[]; fresh: string[] } {
+  const due = dueWords(10);
+  const known = Object.keys(getState().vocab).length;
+  const fresh = newWords(due.length >= 8 ? 2 : known < 20 ? 5 : 3);
+  return { due, fresh };
+}
+
+/** Termine la révision du jour : bonus d'XP une fois par jour de jeu. */
+export function completeDaily(day: number, right: number, total: number): boolean {
+  const st = getState().study;
+  const first = st.lastDay !== day;
+  setState({ study: { ...st, lastDay: day, sessions: st.sessions + (first ? 1 : 0) } });
+  if (first) {
+    addXp(15 + right * 2, 'Révision du jour');
+    if (total && right === total) addSkill('vocabulary', 2);
+    if (st.sessions + 1 >= 5) awardBadge('study5', 'Élève assidu·e');
+  }
+  return first;
+}
+
+export function recordQuiz(ok: boolean): void {
+  setState((s) => ({ study: { ...s.study, quizRight: s.study.quizRight + (ok ? 1 : 0), quizTotal: s.study.quizTotal + 1 } }));
+  addSkill('listening', ok ? 0.4 : 0);
+}
+
+export function masterLetter(ch: string): void {
+  const st = getState().study;
+  if (st.letters.includes(ch)) return;
+  setState({ study: { ...st, letters: [...st.letters, ch] } });
+  if (st.letters.length + 1 >= 28) awardBadge('alphabet', 'Alphabet maîtrisé');
+}
+
 /** Détecte les mots du glossaire présents dans un texte (pour l'auto-alimentation du carnet). */
 export function wordsInText(text: string): string[] {
   const pack = getPack();

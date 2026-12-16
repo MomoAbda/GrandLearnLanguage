@@ -7,19 +7,18 @@ import { Modal } from './Modal';
 import { h, clear } from './dom';
 import { getState, setState, defaultSettings, type Settings } from '../state/store';
 import { getPack, PACKS } from '../language/registry';
-import { dueWords, learnWord } from '../state/progression';
+import { dueWords } from '../state/progression';
 import { tts } from '../speech/Tts';
 import { llm } from '../ai/LlmClient';
 import { arDisplay } from '../language/display';
 
 type Tab = 'messages' | 'carnet' | 'revision' | 'culture' | 'progres' | 'reglages';
 
-export interface PhoneHooks { onPhoto(): void; onLangChange(): void; onSave(): void; onQuitToTitle(): void }
+export interface PhoneHooks { onStudy(): void; onPhoto(): void; onLangChange(): void; onSave(): void; onQuitToTitle(): void }
 
 export class Phone {
   modal: Modal;
   private tab: Tab = 'messages';
-  private card: { id: string; revealed: boolean } | null = null;
 
   constructor(parent: HTMLElement, private hooks: PhoneHooks) {
     this.modal = new Modal(parent, 'Téléphone', 'التيليفون');
@@ -43,12 +42,16 @@ export class Phone {
       { id: 'culture', label: '🕌 Culture' },
       { id: 'progres', label: '📈 Progrès' },
       { id: 'reglages', label: '⚙️ Réglages' },
-    ], this.tab, (id) => { this.tab = id as Tab; this.card = null; this.render(); });
+    ], this.tab, (id) => {
+      // la révision a son propre écran (cartes, quiz, alphabet)
+      if (id === 'revision') { this.modal.close(); this.hooks.onStudy(); return; }
+      this.tab = id as Tab; this.render();
+    });
     const b = this.modal.body;
     switch (this.tab) {
       case 'messages': this.messages(b); break;
       case 'carnet': this.carnet(b); break;
-      case 'revision': this.revision(b); break;
+      case 'revision': this.tab = 'messages'; this.messages(b); break;
       case 'culture': this.culture(b); break;
       case 'progres': this.progres(b); break;
       case 'reglages': this.reglages(b); break;
@@ -90,29 +93,6 @@ export class Phone {
               h('span', { class: 'box' }, ...[1, 2, 3, 4, 5].map((i) => h('i', { class: c.box >= i ? 'on' : '' }))),
               h('button', { class: 'btn small ghost', onclick: () => void tts.speak(v.ar) }, '🔊')));
         }))));
-  }
-
-  private revision(b: HTMLElement): void {
-    const pack = getPack();
-    const due = dueWords(50);
-    if (!this.card && due.length) this.card = { id: due[0], revealed: false };
-    if (!this.card) {
-      clear(b, h('div', { class: 'flash' }, h('h3', {}, '✨ Rien à réviser pour l\'instant'), h('p', { class: 'fr' }, 'Les mots reviennent selon la répétition espacée. Les PNJ les réutiliseront aussi dans leurs phrases.')));
-      return;
-    }
-    const v = pack.vocab.find((x) => x.id === this.card!.id);
-    if (!v) { this.card = null; this.revision(b); return; }
-    const answer = (ok: boolean) => { learnWord(v.id, ok, true); this.card = null; this.render(); };
-    clear(b, h('div', { class: 'flash' },
-      h('div', { class: 'fr', style: 'margin-bottom:10px' }, `${due.length} carte(s) à réviser`),
-      h('div', { class: 'ar' }, arDisplay({ ar: v.arVoc ?? v.ar, tr: v.tr })),
-      h('button', { class: 'btn small ghost', style: 'margin:8px', onclick: () => void tts.speak(v.ar) }, '🔊 Écouter'),
-      this.card.revealed
-        ? h('div', {}, h('div', { class: 'tr', style: 'font-size:1.3em' }, v.tr), h('div', { class: 'fr', style: 'font-size:1.2em;margin:6px 0 16px' }, v.fr),
-          h('div', { style: 'display:flex;gap:10px;justify-content:center' },
-            h('button', { class: 'btn terra', onclick: () => answer(false) }, '😅 À revoir'),
-            h('button', { class: 'btn gold', onclick: () => answer(true) }, '✅ Je savais')))
-        : h('button', { class: 'btn teal', style: 'margin-top:12px', onclick: () => { this.card!.revealed = true; this.render(); } }, 'Retourner la carte')));
   }
 
   private culture(b: HTMLElement): void {

@@ -11,6 +11,9 @@ import { GLASSES_STYLES, HAIR, HEADWEAR, TOPS, BOTTOMS, type Appearance } from '
 import { rng } from '../world/GeoUtils';
 import { getState, setState } from '../state/store';
 import { bus } from '../core/EventBus';
+import { isTouchDevice, goFullscreen } from './TouchControls';
+
+const touch = isTouchDevice();
 
 const SKINS = ['#f1c9a5', '#e0ac82', '#d49a6a', '#c58c5c', '#b47a4e', '#9c6a43', '#7d5236', '#5c3b28'];
 const COLORS = ['#2f5d8a', '#8a2f3d', '#3f7a4e', '#e3d6b8', '#f4f1ea', '#2a2a30', '#c96f4a', '#6b4f8a', '#1f6f8b', '#d9a441', '#b84a6a', '#e23b5a'];
@@ -58,7 +61,10 @@ export class TitleScreen {
       h('div', { class: 'title-actions' },
         this.hasSave ? h('button', { class: 'btn gold', onclick: () => this.onStart('continue', { name: this.name, appearance: this.app, lang: this.lang }) }, '▶ Continuer') : null,
         h('button', { class: this.hasSave ? 'btn' : 'btn gold', onclick: () => this.creator() }, this.hasSave ? 'Nouvelle partie' : '▶ Nouvelle partie')),
-      h('div', { class: 'footer-note' }, 'Micro recommandé (Chrome/Edge). Sans micro, tu peux écrire en arabe ou en arabizi. ZQSD/WASD, souris, Espace pour parler.'),
+      touch && 'requestFullscreen' in document.documentElement ? h('button', { class: 'btn small ghost', style: 'align-self:flex-start', onclick: () => void goFullscreen() }, '⛶ Plein écran (conseillé sur téléphone)') : null,
+      h('div', { class: 'footer-note' }, touch
+        ? 'Sur téléphone : tiens-le à l\'horizontale. Joystick à gauche, glisse à droite pour regarder, bouton 🎙 pour parler (micro : site en https). Sans micro, écris en arabe ou en arabizi. Sur iPhone : Partager → « Sur l\'écran d\'accueil » pour jouer en plein écran.'
+        : 'Micro recommandé (Chrome/Edge). Sans micro, tu peux écrire en arabe ou en arabizi. ZQSD/WASD, souris, Espace pour parler, R pour réviser.'),
     );
   }
 
@@ -103,7 +109,7 @@ export class TitleScreen {
     heightInput.value = String(this.app.height);
     heightInput.addEventListener('input', () => { this.app.height = parseFloat(heightInput.value); this.updatePreview(); });
     const a = this.app;
-    const previewHost = h('div', { style: 'width:100%;height:300px;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 40%, #3a2f26, #15110d)' });
+    const previewHost = h('div', { class: 'preview', style: 'width:100%;height:300px;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 40%, #3a2f26, #15110d)' });
     clear(this.box,
       h('div', { style: 'display:flex;align-items:center;gap:10px' }, h('button', { class: 'btn small ghost', onclick: () => this.home() }, '← Retour'), h('h2', { style: 'margin:0;color:var(--gold)' }, 'Ton personnage')),
       h('div', { class: 'fr', style: 'font-size:.85em' }, 'À Madina, personne n\'a de visage : chacun s\'exprime avec son corps, sa voix… et ses lunettes !'),

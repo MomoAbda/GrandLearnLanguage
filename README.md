@@ -31,6 +31,18 @@ Autres commandes :
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run test:content` | valide toutes les données (schémas Zod + références croisées + couverture des deux packs de langue) |
 
+### Jouer sur téléphone (navigateur web)
+
+Le jeu se joue au doigt dans Safari (iPhone/iPad) et Chrome (Android), à l'horizontale de préférence (la verticale marche aussi). Pour l'ouvrir depuis le téléphone sur le même Wi-Fi :
+
+```bash
+npm run dev -- --host
+```
+
+puis ouvre l'adresse « Network » affichée par Vite (ex. `http://192.168.1.20:5173`). Le **micro** du navigateur exige une page **https** (ou `localhost`) : en http, le jeu reste jouable au clavier tactile et avec les suggestions. Pour le micro, sers le build de production derrière https (n'importe quel hébergeur statique + le backend), ou un tunnel https vers ton poste. Sur iPhone, « Partager → Sur l'écran d'accueil » lance le jeu en plein écran ; sur Android, le bouton ⛶ passe en plein écran et verrouille l'écran à l'horizontale.
+
+Sur téléphone, la qualité graphique démarre en « Basse » (ou « Moyenne » sur les appareils récents) et descend toute seule si les images par seconde chutent.
+
 ### Clés API (toutes facultatives)
 
 Copie `.env.example` en `.env` (le fichier `.env` n'est jamais commité). **Aucune clé n'est jamais envoyée au navigateur** : seul `server/index.ts` les lit.
@@ -62,20 +74,29 @@ Désactivé par défaut, et **aucun enregistrement n'est fourni**. Pour l'active
 
 | Action | Clavier / souris | Manette | Mobile |
 |---|---|---|---|
-| Se déplacer | ZQSD **ou** WASD, flèches (Maj = courir) | stick gauche (L3 = courir) | joystick |
-| Caméra | souris (clic dans le jeu), molette = zoom | stick droit | glisser |
-| Parler / entrer / sortir | E | X | bouton E |
-| Micro (push-to-talk) | maintenir Espace ou V | A | bouton 🎙 |
+| Se déplacer | ZQSD **ou** WASD, flèches (Maj = courir) | stick gauche (L3 = courir) | joystick (apparaît sous le pouce gauche ; poussé à fond = courir) |
+| Caméra | souris (clic dans le jeu), molette = zoom | stick droit | glisser à droite, pincer = zoom |
+| Parler / entrer / sortir | E | X | gros bouton doré « 👆 Parler à… » |
+| Micro (push-to-talk) | maintenir Espace ou V | A | maintenir 🎙 |
 | Aide (phrase modèle) | H | B | bouton 💡 |
-| Carte · Journal · Sac · Téléphone | M · J · Tab · P | Select · Y · RB · LB | boutons |
-| Loupe (lire les panneaux) · Photo | L · F2 | — | — |
-| Menu / quitter un dialogue | Échap | Start | — |
+| Carte · Journal · Sac · Téléphone | M · J · Tab · P | Select · Y · RB · LB | 🗺 · 🎯 · 🎒 · 📱 |
+| Réviser (cartes, quiz, alphabet) | R | — | 🃏 |
+| Loupe (lire les panneaux) · Photo | L · F2 | — | 🔍 · — |
+| Menu / quitter un dialogue | Échap | Start | Quitter ✕ |
 
-**Pipeline vocal** : on maintient le micro → forme d'onde en direct → transcription → analyse d'intention → **score de prononciation mot par mot** (vert = bien, orange = presque, barré = manquant) → réplique du PNJ (voix + gestes + lunettes synchronisés sur l'amplitude) → retour pédagogique (erreurs en français, correction, mot à retenir). Après deux incompréhensions, le PNJ **simplifie** et propose la phrase exacte. Boutons **Aide / Répéter / Lentement** toujours visibles. Pas de micro ? On écrit en **arabe ou en arabizi** (`salam, ana ismi Sami`) — un peu moins d'XP, jamais de blocage. Un clic sur une suggestion la prend comme modèle, un double-clic l'envoie.
+**Pipeline vocal** : on maintient le micro → forme d'onde en direct → transcription → analyse d'intention → **score de prononciation mot par mot** (vert = bien, orange = presque, barré = manquant) → réplique du PNJ (voix + gestes + lunettes synchronisés sur l'amplitude) → retour pédagogique (erreurs en français, correction, mot à retenir). Après deux incompréhensions, le PNJ **simplifie** et propose la phrase exacte. Boutons **Aide / Répéter / Lentement** toujours visibles. Pas de micro ? On écrit en **arabe ou en arabizi** (`salam, ana ismi Sami`) — un peu moins d'XP, jamais de blocage. Un clic sur une suggestion la prend comme modèle, un double-clic (ou un second toucher sur mobile) l'envoie.
 
-**Affichage** : arabe / translittération / traduction, avec trois niveaux (complet, partiel, immersion), harakat (voyelles) activées par défaut — en darija, elles sont ajoutées automatiquement d'après la prononciation (translittération) —, mots survolables (glossaire), taille de texte, mode daltonien.
+**Affichage** : arabe / translittération / traduction, avec trois niveaux (complet, partiel, immersion), harakat (voyelles) activées par défaut — en darija, elles sont ajoutées automatiquement d'après la prononciation (translittération) —, **mots surlignés cliquables** dans les répliques (bleu = nouveau mot, doré = déjà dans le carnet ; un clic/toucher ouvre la traduction, l'écoute et « Ajouter au carnet » ; les expressions de plusieurs mots sont reconnues d'un bloc), taille de texte, mode daltonien.
 
-**Progression** : XP, niveaux, compétences (écoute, expression, vocabulaire, prononciation), niveau CECRL (A1 → B2), combos, série de jours, badges, argent (dinars), faim/énergie, amitié avec chaque PNJ. **Carnet de vocabulaire** avec répétition espacée (boîtes de Leitner) et mini-jeu de **révision** (cartes) dans le téléphone ; le **marchandage** est un mini-jeu de dialogue (une seule baisse par article, −20 % max, validée par le moteur).
+**Progression** : XP, niveaux, compétences (écoute, expression, vocabulaire, prononciation), niveau CECRL (A1 → B2), combos, série de jours, badges, argent (dinars), faim/énergie, amitié avec chaque PNJ. **Carnet de vocabulaire** avec répétition espacée (boîtes de Leitner).
+
+**Réviser (R ou 🃏)** — des séances de 2 minutes :
+- **Révision du matin** : chaque nouveau jour de jeu, un rappel propose les mots à revoir + quelques nouveaux mots utiles en ville, en alternant cartes et quiz ; bonus d'XP une fois par jour, badge après 5 jours. Une pastille « 🃏 N à réviser » reste visible tant qu'il y a des mots à revoir.
+- **Cartes-mémoire** : écouter (normal ou lentement), retourner, puis noter « 😵 Oublié / 🤔 Hésité / ✅ Je savais » ; l'intervalle avant le retour de la carte s'adapte à la note.
+- **Quiz audio** : entendre un mot (ou le lire) et choisir sa traduction parmi 4, ou l'inverse (français → arabe). Les mots faibles sortent plus souvent ; les erreurs les remettent en boîte 1.
+- **Alphabet interactif** : les 28 lettres (+ ة ء ى لا, et ڨ ڤ en darija), leur nom prononcé, le son expliqué en français, la translittération et l'arabizi (3, 7, 9…), les 4 formes selon la position, un mot d'exemple vocalisé ; les voyelles courtes (fatha, kasra, damma, sukun, shadda, tanwin), les voyelles longues, et un **quiz des lettres** (voir → son, entendre → lettre).
+
+Le **marchandage** est un mini-jeu de dialogue (une seule baisse par article, −20 % max, validée par le moteur).
 
 ### Contenu
 

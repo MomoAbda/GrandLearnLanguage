@@ -76,8 +76,12 @@ export interface GameState {
   stats: { conversations: number; perfectReplies: number; wordsSpoken: number; helpUsed: number; encounters?: number };
   position: { x: number; y: number; z: number; interior: string | null; yaw: number };
   waypoint: { x: number; z: number; label: string } | null;
+  /** Révision : dernier jour de jeu où la révision du matin a été faite, sessions, quiz, lettres maîtrisées. */
+  study: StudyState;
   settings: Settings;
 }
+
+export interface StudyState { lastDay: number; sessions: number; quizRight: number; quizTotal: number; letters: string[] }
 
 export const defaultSettings: Settings = {
   helpLevel: 'full',
@@ -129,6 +133,7 @@ export const initialState = (): GameState => ({
   stats: { conversations: 0, perfectReplies: 0, wordsSpoken: 0, helpUsed: 0, encounters: 0 },
   position: { x: 0, y: 0, z: 0, interior: null, yaw: 0 },
   waypoint: null,
+  study: { lastDay: 0, sessions: 0, quizRight: 0, quizTotal: 0, letters: [] },
   settings: { ...defaultSettings },
 });
 

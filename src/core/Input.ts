@@ -2,11 +2,11 @@
  * Entrées unifiées clavier/souris/manette (+ joystick tactile injecté par l'UI mobile).
  * AZERTY et QWERTY supportés : ZQSD et WASD sont tous deux actifs (on lit `code` ET `key`).
  */
-export type Action = 'interact' | 'map' | 'journal' | 'inventory' | 'phone' | 'talk' | 'run' | 'pause' | 'help' | 'loupe' | 'photo';
+export type Action = 'interact' | 'map' | 'journal' | 'inventory' | 'phone' | 'talk' | 'run' | 'pause' | 'help' | 'loupe' | 'photo' | 'study';
 
 const KEY_ACTIONS: Record<string, Action> = {
   KeyE: 'interact', KeyM: 'map', KeyJ: 'journal', Tab: 'inventory', KeyP: 'phone', KeyV: 'talk', Space: 'talk',
-  Escape: 'pause', KeyH: 'help', KeyL: 'loupe', F2: 'photo',
+  Escape: 'pause', KeyH: 'help', KeyL: 'loupe', F2: 'photo', KeyR: 'study',
 };
 
 export class Input {
@@ -20,6 +20,8 @@ export class Input {
   /** Vecteur du joystick virtuel (mobile), -1..1. */
   virtualMove = { x: 0, y: 0 };
   virtualTalk = false;
+  /** Joystick poussé à fond = courir. */
+  virtualRun = false;
   /** Bloque les mouvements (dialogue, menus). */
   enabled = true;
   private gamepadPrev: boolean[] = [];
@@ -71,7 +73,7 @@ export class Input {
   wasReleased(a: Action): boolean { return this.released.has(a); }
   isHeld(a: Action): boolean {
     if (a === 'talk') return this.down.has('Space') || this.down.has('KeyV') || this.virtualTalk || this.gamepadPrev[0] === true;
-    if (a === 'run') return this.down.has('ShiftLeft') || this.down.has('ShiftRight') || this.gamepadPrev[10] === true;
+    if (a === 'run') return this.down.has('ShiftLeft') || this.down.has('ShiftRight') || this.gamepadPrev[10] === true || this.virtualRun;
     return false;
   }
 
