@@ -1,14 +1,13 @@
 /**
- * Journal (J) : quêtes actives (étapes, quête suivie), terminées, et historique
- * des conversations (relisibles avec traduction).
+ * Journal (J) : quêtes actives (étapes, quête suivie), terminées, et conversations
+ * à réécouter, relire avec la traduction et rejouer (voir Replay.ts).
  */
 import { Modal } from './Modal';
 import { h, clear } from './dom';
 import { QUESTS, QUEST_BY_ID } from '../data/quests';
-import { NPC_BY_ID } from '../data/npcs';
 import { getState } from '../state/store';
 import { quests } from '../quests/QuestEngine';
-import { arDisplay } from '../language/display';
+import { Replay } from './Replay';
 
 type Tab = 'active' | 'done' | 'log';
 
@@ -16,14 +15,21 @@ export class Journal {
   modal: Modal;
   private tab: Tab = 'active';
 
+  private replay = new Replay(() => this.render());
+
   constructor(parent: HTMLElement) {
     this.modal = new Modal(parent, 'Journal', 'الكرّاس');
+    this.modal.onClose = () => this.replay.stop();
+    // « Rejouer mon rôle » : micro au clavier (Espace maintenu)
+    window.addEventListener('keydown', (e) => { if (this.modal.isOpen && this.tab === 'log') this.replay.keyDown?.(e); });
+    window.addEventListener('keyup', (e) => { if (this.modal.isOpen && this.tab === 'log') this.replay.keyUp?.(e); });
   }
 
   open(): void { this.render(); this.modal.open(); }
 
+
   private render(): void {
-    this.modal.setTabs([{ id: 'active', label: 'En cours' }, { id: 'done', label: 'Terminées' }, { id: 'log', label: 'Conversations' }], this.tab, (id) => { this.tab = id as Tab; this.render(); });
+    this.modal.setTabs([{ id: 'active', label: 'En cours' }, { id: 'done', label: 'Terminées' }, { id: 'log', label: '🎧 Conversations' }], this.tab, (id) => { this.tab = id as Tab; this.replay.reset(); this.render(); });
     const s = getState();
     const b = this.modal.body;
     if (this.tab === 'active') {
@@ -49,13 +55,7 @@ export class Journal {
         locked.length ? h('h3', { style: 'opacity:.7' }, 'À débloquer') : null,
         ...locked.map((q) => h('div', { class: 'quest', style: 'opacity:.5' }, h('h3', {}, '🔒 ', q.titleFr), h('div', { class: 'fr' }, `Nécessite : ${q.requires.map((r) => QUEST_BY_ID[r]?.titleFr ?? r).join(', ')}`))));
     } else {
-      clear(b, s.dialogueLog.length ? null : h('p', {}, 'Tes conversations apparaîtront ici.'),
-        ...s.dialogueLog.map((e) => h('div', { class: 'quest' },
-          h('h3', {}, NPC_BY_ID[e.npcId]?.name ?? e.npcId, h('span', { class: 'fr', style: 'font-size:.75em;margin-left:8px' }, `Jour ${Math.floor(e.t / 1440) + 1}`)),
-          ...e.lines.map((l) => h('div', { style: `padding:3px 0;${l.who === 'player' ? 'text-align:right;color:#bfe7ff' : ''}` },
-            h('div', { class: 'ar', style: 'font-size:1.15em' }, arDisplay(l)),
-            l.tr ? h('div', { class: 'tr', style: 'font-size:.85em' }, l.tr) : null,
-            l.fr ? h('div', { class: 'fr', style: 'font-size:.85em' }, l.fr) : null)))));
+      this.replay.render(b);
     }
   }
 }

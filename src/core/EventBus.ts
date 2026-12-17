@@ -24,6 +24,8 @@ export interface GameEvents {
   'speech:start': Record<string, never>;
   'speech:end': Record<string, never>;
   'ui:modal': { open: boolean };
+  /** Une conversation vient d'être enregistrée au journal (réécoutable). */
+  'dialogue:logged': { id: string };
   'sfx': { name: SfxName };
   'time:hour': { hour: number };
   /** Un passant anonyme interpelle le joueur (index dans pack.ambient). */

@@ -21,8 +21,31 @@ export interface SrsCard {
 }
 
 export interface PhoneMessage { id: string; from: string; ar: string; tr: string; fr: string; read: boolean; t: number }
-export interface LogLine { who: 'npc' | 'player'; ar: string; tr?: string; fr?: string }
-export interface DialogueLogEntry { npcId: string; questId?: string; t: number; lines: LogLine[] }
+export interface LogLine {
+  who: 'npc' | 'player'; ar: string; tr?: string; fr?: string;
+  /** Réplique du joueur : écrite au clavier (sinon dite au micro). */
+  typed?: boolean;
+  /** Score de prononciation 0..1 (réplique dite au micro et comparable à un modèle). */
+  score?: number | null;
+  /** Le personnage a-t-il compris la réplique ? */
+  understood?: boolean;
+  /** Phrase modèle / correction proposée pour ce tour (pour « rejouer mon rôle »). */
+  better?: { ar: string; tr: string; fr: string };
+  /** Prise de voix du joueur (gardée en mémoire pendant la partie seulement). */
+  clip?: string;
+}
+/** Voix d'un interlocuteur sans fiche PNJ (passant). */
+export interface LogVoice { gender: 'f' | 'm'; pitch: number }
+export interface DialogueLogEntry {
+  npcId: string; questId?: string; t: number; lines: LogLine[];
+  /** Identifiant unique (réécoute, voix du joueur gardée en mémoire). */
+  id?: string;
+  /** Nom affiché, nom arabe, rôle / scène. */
+  name?: string; nameAr?: string; role?: string;
+  /** Langue de la conversation (darija ou arabe standard). */
+  lang?: LangId;
+  voice?: LogVoice;
+}
 
 export interface Settings {
   helpLevel: HelpLevel;

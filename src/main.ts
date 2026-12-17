@@ -186,6 +186,14 @@ async function boot(): Promise<void> {
   bus.on('speech:start', () => { talkStart = performance.now(); });
   bus.on('speech:end', () => { if (talkStart) trackActivity({ talk: Math.min(60, (performance.now() - talkStart) / 1000) }); talkStart = 0; });
   // réutiliser la phrase du jour dans une vraie conversation rapporte un bonus
+  // les 3 premières fois : rappeler qu'une conversation se réécoute dans le journal
+  bus.on('dialogue:logged', () => {
+    const n = Number(localStorage.getItem('madina:replayTips') ?? '0');
+    if (n >= 3) return;
+    localStorage.setItem('madina:replayTips', String(n + 1));
+    const where = document.body.classList.contains('is-touch') ? '🎯 Quêtes' : 'Journal (J)';
+    setTimeout(() => bus.emit('notify', { text: '🎧 Conversation enregistrée', sub: `${where} → Conversations : réécoute-la et rejoue ton rôle.`, kind: 'info' }), 1200);
+  });
   bus.on('dialogue:intent', ({ playerText }) => {
     if (checkPhraseReuse(playerText, gameDay())) bus.emit('notify', { text: '💬 Phrase du jour réutilisée !', kind: 'quest', sub: 'Bravo, tu l\'as placée dans une vraie conversation.' });
   });

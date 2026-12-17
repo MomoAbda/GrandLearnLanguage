@@ -16,6 +16,15 @@ export class Recorder {
   heardVoice = false;
   available = !!navigator.mediaDevices?.getUserMedia;
   denied = false;
+  /** Dernière prise de voix (pour la réécoute des conversations), avec son heure. */
+  private last: { blob: Blob; at: number } | null = null;
+
+  /** Récupère la dernière prise si elle date de moins de 20 s (une seule fois). */
+  takeClip(): Blob | null {
+    const l = this.last;
+    this.last = null;
+    return l && performance.now() - l.at < 20_000 ? l.blob : null;
+  }
 
   async ensure(): Promise<boolean> {
     if (this.stream) return true;
@@ -54,7 +63,9 @@ export class Recorder {
     this.media = null;
     if (!m || m.state === 'inactive') return null;
     await new Promise<void>((res) => { m.onstop = () => res(); m.stop(); });
-    return this.chunks.length ? new Blob(this.chunks, { type: m.mimeType || 'audio/webm' }) : null;
+    const blob = this.chunks.length ? new Blob(this.chunks, { type: m.mimeType || 'audio/webm' }) : null;
+    this.last = blob && this.heardVoice ? { blob, at: performance.now() } : null;
+    return blob;
   }
 
   /** Forme d'onde (0..255, 128 = silence). */

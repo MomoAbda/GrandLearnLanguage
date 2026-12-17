@@ -15,7 +15,9 @@ import { validateReply } from './ResponseValidator';
 import { llm } from '../ai/LlmClient';
 import type { NpcRequest } from '../ai/PromptBuilder';
 import { getPack } from '../language/registry';
-import { getState, setState, formatClock } from '../state/store';
+import { getState, setState, formatClock, type LogLine, type DialogueLogEntry } from '../state/store';
+import { recorder } from '../speech/Recorder';
+import { voiceClips } from '../speech/VoiceClips';
 import { addItem, addMoney, addXp, addSkill, adjustFriendship, canAfford, learnWord, registerCombo, wordsInText } from '../state/progression';
 import { ITEMS } from '../data/items';
 import { bus } from '../core/EventBus';
@@ -64,6 +66,8 @@ interface Social {
   wins: number;
 }
 
+const newLogId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
 export class DialogueManager {
   npc: Npc | null = null;
   session: Session | null = null;
@@ -80,7 +84,9 @@ export class DialogueManager {
   private queue: Triple[] = [];
   private pendingRide: string | null = null;
   private endAfter = false;
-  private log: { who: 'npc' | 'player'; ar: string; tr?: string; fr?: string }[] = [];
+  private log: LogLine[] = [];
+  /** Identité de la conversation en cours (journal / réécoute). */
+  private logMeta: Pick<DialogueLogEntry, 'id' | 'name' | 'nameAr' | 'role' | 'voice'> = {};
 
   constructor(private view: DialogueView, private hooks: DialogueHooks) {
     bus.on('quest:line', ({ npcId, key }) => {
@@ -113,7 +119,9 @@ export class DialogueManager {
     npc.beginTalk(playerPos);
     this.hooks.onOpen(npc, npc.worldPosition());
     const pack = getPack();
-    this.view.open({ name: npc.sheet.name, nameAr: npc.sheet.nameAr, role: pack.roleLabels[npc.sheet.domain.topics[0]]?.fr ?? npc.sheet.roleFr });
+    const roleFr = pack.roleLabels[npc.sheet.domain.topics[0]]?.fr ?? npc.sheet.roleFr;
+    this.logMeta = { id: newLogId(), name: npc.sheet.name, nameAr: npc.sheet.nameAr, role: roleFr };
+    this.view.open({ name: npc.sheet.name, nameAr: npc.sheet.nameAr, role: roleFr });
     bus.emit('dialogue:open', { npcId: npc.id, initiatedByNpc: false });
     bus.emit('sfx', { name: 'open' });
 
@@ -149,6 +157,7 @@ export class DialogueManager {
     this.hooks.onOpen(null, at);
     const who = talker ? talker.person.name : fallbackName;
     const role = talker?.role ?? (talker?.person.kid ? 'Enfant du quartier' : 'Habitant·e du quartier');
+    this.logMeta = { id: newLogId(), name: who.fr, nameAr: who.ar, role: `${role} · ${scene.titleFr}`, voice: { gender: this.social.female ? 'f' : 'm', pitch: this.social.female ? 1.1 : 0.95 } };
     this.view.open({ name: who.fr, nameAr: who.ar, role: `${role} · ${scene.titleFr}`, ambient: true });
     bus.emit('sfx', { name: 'open' });
     void this.socialSay(this.socialStep()!.say, 'happy', true);
@@ -196,6 +205,27 @@ export class DialogueManager {
     await tts.speak(l.ar, { gender: so.female ? 'f' : 'm', pitch: so.female ? 1.1 : 0.95, rate, onAmp: (a) => { if (c) c.voiceAmp = a; } });
   }
 
+  /** Journal des conversations (50 dernières, 40 répliques max) avec de quoi les réécouter. */
+  private saveLog(npcId: string): void {
+    if (!this.log.length) return;
+    const lines = this.log.slice(-40);
+    const entry: DialogueLogEntry = { npcId, t: getState().clock, lines, lang: getState().lang, ...this.logMeta };
+    setState((s) => ({ dialogueLog: [entry, ...s.dialogueLog].slice(0, 50) }));
+    if (lines.some((l) => l.who === 'player')) bus.emit('dialogue:logged', { id: entry.id ?? '' });
+  }
+
+  /** Réplique du joueur au journal, avec sa prise de voix si elle a été dite au micro. */
+  private logPlayer(text: string, typed: boolean, score: number | null, better: Triple | null): LogLine {
+    const line: LogLine = { who: 'player', ar: text, typed, score };
+    if (better) line.better = { ar: better.ar, tr: better.tr, fr: better.fr };
+    if (!typed) {
+      const clip = recorder.takeClip();
+      if (clip) { line.clip = `${this.logMeta.id}:${this.log.length}`; voiceClips.add(line.clip, clip); }
+    }
+    this.log.push(line);
+    return line;
+  }
+
   close(): void {
     if (!this.isOpen) return;
     this.pending = null;
@@ -206,12 +236,12 @@ export class DialogueManager {
     if (npc) {
       npc.endTalk();
       // journal des conversations (50 dernières)
-      if (this.log.length) setState((s) => ({ dialogueLog: [{ npcId: npc.id, t: s.clock, lines: this.log.slice(-30) }, ...s.dialogueLog].slice(0, 50) }));
+      this.saveLog(npc.id);
       bus.emit('dialogue:close', { npcId: npc.id });
     }
     const so = this.social;
     if (so) {
-      if (this.log.length) setState((s) => ({ dialogueLog: [{ npcId: `passant:${so.name.fr}`, t: s.clock, lines: this.log.slice(-30) }, ...s.dialogueLog].slice(0, 50) }));
+      this.saveLog(`passant:${so.name.fr}`);
       if (so.character) { so.character.voiceAmp = 0; so.character.setEmotion('neutral', false); }
     }
     this.npc = null;
@@ -328,14 +358,15 @@ export class DialogueManager {
     try {
       // prononciation (si oral) : on compare à la phrase modèle ou à la suggestion la plus proche
       let pron: ReturnType<typeof scorePronunciation> | null = null;
+      let target: Triple | null = null;
       if (!meta.typed) {
         const candidates = [this.model, ...this.brain.suggestions(this.brainCtx())].filter((x): x is Triple => !!x);
         const heardSk = skeleton(text);
         const best = candidates.map((c) => ({ c, sim: Math.max(similarity(skeleton(c.ar), heardSk), similarity(skeleton(c.tr), heardSk)) })).sort((a, b) => b.sim - a.sim)[0];
-        if (best && (best.sim > 0.35 || best.c === this.model)) pron = scorePronunciation(best.c, text, meta.confidence ?? 0.8);
+        if (best && (best.sim > 0.35 || best.c === this.model)) { pron = scorePronunciation(best.c, text, meta.confidence ?? 0.8); target = best.c; }
       }
       this.view.playerLine(text, pron?.words);
-      this.log.push({ who: 'player', ar: text });
+      const logged = this.logPlayer(text, meta.typed, pron ? pron.score : null, target ?? this.model);
       session.history.push({ who: 'player', text });
 
       const parsed = parse(text, pack, { playerName: s.profile.name });
@@ -417,6 +448,8 @@ export class DialogueManager {
         registerCombo(false);
         bus.emit('sfx', { name: 'fail' });
       }
+      logged.understood = reply.player_understood;
+      if (!logged.better && reply.language_feedback.correction) logged.better = { ar: reply.language_feedback.correction, tr: '', fr: '' };
       const word = reply.language_feedback.word_to_remember;
       const wordEntry = word ? pack.vocab.find((v) => v.id === word || v.ar === word) : undefined;
       this.view.feedback({
@@ -497,7 +530,7 @@ export class DialogueManager {
     const model = this.model ?? this.socialModel(st);
     const pron = !meta.typed && model ? scorePronunciation(model, text, meta.confidence ?? 0.8) : null;
     this.view.playerLine(text, pron?.words);
-    this.log.push({ who: 'player', ar: text });
+    const logged = this.logPlayer(text, meta.typed, pron ? pron.score : null, model);
     const parsed = parse(text, pack, { playerName: getState().profile.name });
     const words = normalize(text).split(/\s+/).filter(Boolean);
     let ok: boolean;
@@ -507,6 +540,7 @@ export class DialogueManager {
       || (st.expect.includes('ask_direction') && parsed.location !== null)
       || (st.expect.includes('introduce_self') && !!parsed.name);
     bus.emit('dialogue:intent', { npcId: `passant:${so.scene.id}`, intent: parsed.primary, playerText: text, usedHelp: this.usedHelp });
+    logged.understood = ok;
 
     if (!ok && so.tries < 1) {
       so.tries++;
